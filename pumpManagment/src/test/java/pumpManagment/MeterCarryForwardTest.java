@@ -137,25 +137,9 @@ public class MeterCarryForwardTest {
     }
 
     @Test
-    public void testSameDayShiftCarryForward_Emp1ToEmp2ToEmp3() {
+    public void testOpeningMeterEndpoint_DoesNotAutoPopulateFromPreviousShiftOrDate() {
         authenticate("emp2", "EMPLOYEE");
 
-        // Given: emp1 Morning closing is 1500
-        PetrolSell emp1Morning = new PetrolSell();
-        emp1Morning.setId(1);
-        emp1Morning.setDate("2026-09-05");
-        emp1Morning.setShift("Morning");
-        emp1Morning.setPump("Petrol nozzle 1");
-        emp1Morning.setOpen_meter("1000");
-        emp1Morning.setClose_meter("1500");
-        emp1Morning.setEmployeeName("emp1");
-        emp1Morning.setUserId("11");
-
-        when(petrolSellRepository.findPreviousClosingRecord(
-                eq("Petrol nozzle 1"), eq("2026-09-05"), eq(2), anyInt(), anyList()))
-                .thenReturn(Optional.of(emp1Morning));
-
-        // When: emp2 opens Afternoon shift
         ResponseEntity<Map<String, Object>> response = purchaseController.getOpeningMeterEndpoint(
                 "petrol", "Petrol nozzle 1", null, "2026-09-05", null, "Afternoon", null, "22");
 
@@ -164,135 +148,57 @@ public class MeterCarryForwardTest {
         Map<String, Object> body = response.getBody();
         assertNotNull(body);
         assertEquals(true, body.get("success"));
-        assertEquals("1500", body.get("openingMeter"));
-        assertEquals("2026-09-05", body.get("sourceDate"));
-        assertEquals("emp1", body.get("sourceEmployee"));
-        assertEquals("Morning", body.get("sourceShift"));
-        assertEquals(true, body.get("hasPreviousData"));
-
-        // Now emp2 closes Afternoon at 2000
-        PetrolSell emp2Afternoon = new PetrolSell();
-        emp2Afternoon.setId(2);
-        emp2Afternoon.setDate("2026-09-05");
-        emp2Afternoon.setShift("Afternoon");
-        emp2Afternoon.setPump("Petrol nozzle 1");
-        emp2Afternoon.setOpen_meter("1500");
-        emp2Afternoon.setClose_meter("2000");
-        emp2Afternoon.setEmployeeName("emp2");
-        emp2Afternoon.setUserId("22");
-
-        when(petrolSellRepository.findPreviousClosingRecord(
-                eq("Petrol nozzle 1"), eq("2026-09-05"), eq(3), anyInt(), anyList()))
-                .thenReturn(Optional.of(emp2Afternoon));
-
-        authenticate("emp3", "EMPLOYEE");
-        ResponseEntity<Map<String, Object>> emp3Response = purchaseController.getOpeningMeterEndpoint(
-                "petrol", "Petrol nozzle 1", null, "2026-09-05", null, "Night", null, "33");
-
-        assertNotNull(emp3Response);
-        Map<String, Object> emp3Body = emp3Response.getBody();
-        assertNotNull(emp3Body);
-        assertEquals("2000", emp3Body.get("openingMeter"));
-        assertEquals("emp2", emp3Body.get("sourceEmployee"));
-        assertEquals("Afternoon", emp3Body.get("sourceShift"));
+        assertEquals("", body.get("openingMeter"));
+        assertEquals("", body.get("previousClosingMeter"));
+        assertEquals(false, body.get("hasPreviousData"));
+        verify(petrolSellRepository, never()).findPreviousClosingRecord(anyString(), anyString(), anyInt(), anyInt(), anyList());
     }
 
     @Test
-    public void testNextDateCarryForward_PreviousDateFinalClosingToNewDateOpening() {
+    public void testIndependentHistoricalEntries_PetrolAndDieselAcceptedWithoutContinuity() {
         authenticate("emp1", "EMPLOYEE");
 
-        // Given: on 05/09/2026, the final shift was emp3 Night with closing 2500
-        PetrolSell emp3Night = new PetrolSell();
-        emp3Night.setId(3);
-        emp3Night.setDate("2026-09-05");
-        emp3Night.setShift("Night");
-        emp3Night.setPump("Petrol nozzle 1");
-        emp3Night.setOpen_meter("2000");
-        emp3Night.setClose_meter("2500");
-        emp3Night.setEmployeeName("emp3");
-        emp3Night.setUserId("33");
+        String[][] entries = {
+                {"2026-11-03", "95", "195"},
+                {"2026-11-04", "500", "650"},
+                {"2026-11-05", "1000", "1150"}
+        };
 
-        // When searching for 06/09/2026 Morning shift (order 1), the previous record is emp3's Night record from 05/09
-        when(petrolSellRepository.findPreviousClosingRecord(
-                eq("Petrol nozzle 1"), eq("2026-09-06"), eq(1), anyInt(), anyList()))
-                .thenReturn(Optional.of(emp3Night));
+        for (String[] entry : entries) {
+            Map<String, Object> petrolRow = new HashMap<>();
+            petrolRow.put("pump", "Petrol nozzle 1");
+            petrolRow.put("date", entry[0]);
+            petrolRow.put("user_id", "11");
+            petrolRow.put("shift", "Morning");
+            petrolRow.put("open_meter", entry[1]);
+            petrolRow.put("close_meter", entry[2]);
+            petrolRow.put("testing", "0");
+            petrolRow.put("rate", "96.50");
 
-        ResponseEntity<Map<String, Object>> response = purchaseController.getOpeningMeterEndpoint(
-                "petrol", "Petrol nozzle 1", null, "2026-09-06", null, "Morning", null, "11");
+            Map<String, Object> dieselRow = new HashMap<>();
+            dieselRow.put("pump", "Diesel nozzle 1");
+            dieselRow.put("date", entry[0]);
+            dieselRow.put("user_id", "11");
+            dieselRow.put("shift", "Morning");
+            dieselRow.put("open_meter", entry[1]);
+            dieselRow.put("close_meter", entry[2]);
+            dieselRow.put("testing", "0");
+            dieselRow.put("rate", "89.00");
 
-        assertNotNull(response);
-        Map<String, Object> body = response.getBody();
-        assertNotNull(body);
-        assertEquals("2500", body.get("openingMeter"));
-        assertEquals("2026-09-05", body.get("sourceDate"));
-        assertEquals("emp3", body.get("sourceEmployee"));
-        assertEquals("Night", body.get("sourceShift"));
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("petrolInputData", Collections.singletonList(petrolRow));
+            payload.put("dieselInputData", Collections.singletonList(dieselRow));
+
+            ResponseEntity<ApiResponse> response = purchaseController.saveFuelData(payload);
+            assertEquals(200, response.getStatusCodeValue());
+        }
+
+        verify(petrolSellRepository, times(3)).saveAll(anyList());
+        verify(dieselSellRepository, times(3)).saveAll(anyList());
     }
 
     @Test
-    public void testNozzleWiseSeparation() {
-        authenticate("emp1", "EMPLOYEE");
-
-        PetrolSell nozzle1Record = new PetrolSell();
-        nozzle1Record.setClose_meter("5000");
-        nozzle1Record.setDate("2026-09-05");
-        nozzle1Record.setShift("Night");
-        nozzle1Record.setPump("Petrol nozzle 1");
-
-        PetrolSell nozzle2Record = new PetrolSell();
-        nozzle2Record.setClose_meter("8000");
-        nozzle2Record.setDate("2026-09-05");
-        nozzle2Record.setShift("Night");
-        nozzle2Record.setPump("Petrol nozzle 2");
-
-        when(petrolSellRepository.findPreviousClosingRecord(
-                eq("Petrol nozzle 1"), eq("2026-09-06"), eq(1), anyInt(), anyList()))
-                .thenReturn(Optional.of(nozzle1Record));
-
-        when(petrolSellRepository.findPreviousClosingRecord(
-                eq("Petrol nozzle 2"), eq("2026-09-06"), eq(1), anyInt(), anyList()))
-                .thenReturn(Optional.of(nozzle2Record));
-
-        ResponseEntity<Map<String, Object>> resp1 = purchaseController.getOpeningMeterEndpoint(
-                "petrol", "Petrol nozzle 1", null, "2026-09-06", null, "Morning", null, "11");
-        ResponseEntity<Map<String, Object>> resp2 = purchaseController.getOpeningMeterEndpoint(
-                "petrol", "Petrol nozzle 2", null, "2026-09-06", null, "Morning", null, "11");
-
-        assertEquals("5000", resp1.getBody().get("openingMeter"));
-        assertEquals("8000", resp2.getBody().get("openingMeter"));
-    }
-
-    @Test
-    public void testFuelWiseSeparation_PetrolVsDiesel() {
-        authenticate("emp1", "EMPLOYEE");
-
-        PetrolSell petrolRecord = new PetrolSell();
-        petrolRecord.setClose_meter("5000");
-        petrolRecord.setPump("Petrol nozzle 1");
-
-        Dieselsell dieselRecord = new Dieselsell();
-        dieselRecord.setClose_meter("12000");
-        dieselRecord.setPump("Diesel nozzle 1");
-
-        when(petrolSellRepository.findPreviousClosingRecord(
-                eq("Petrol nozzle 1"), eq("2026-09-06"), eq(1), anyInt(), anyList()))
-                .thenReturn(Optional.of(petrolRecord));
-
-        when(dieselSellRepository.findPreviousClosingRecord(
-                eq("Diesel nozzle 1"), eq("2026-09-06"), eq(1), anyInt(), anyList()))
-                .thenReturn(Optional.of(dieselRecord));
-
-        ResponseEntity<Map<String, Object>> petrolResp = purchaseController.getOpeningMeterEndpoint(
-                "petrol", "Petrol nozzle 1", null, "2026-09-06", null, "Morning", null, "11");
-        ResponseEntity<Map<String, Object>> dieselResp = purchaseController.getOpeningMeterEndpoint(
-                "diesel", "Diesel nozzle 1", null, "2026-09-06", null, "Morning", null, "11");
-
-        assertEquals("5000", petrolResp.getBody().get("openingMeter"));
-        assertEquals("12000", dieselResp.getBody().get("openingMeter"));
-    }
-
-    @Test
-    public void testSaveValidation_ClosingMustBeGreaterThanOpening() {
+    public void testSaveValidation_ClosingLessThanOpeningRejected() {
         authenticate("emp1", "EMPLOYEE");
 
         Map<String, Object> payload = new HashMap<>();
@@ -311,7 +217,38 @@ public class MeterCarryForwardTest {
 
         ResponseEntity<ApiResponse> response = purchaseController.saveFuelData(payload);
         assertEquals(400, response.getStatusCodeValue());
-        assertTrue(response.getBody().getMessage().contains("must be greater than Opening Meter"));
+        assertTrue(response.getBody().getMessage().contains("must not be less than Opening Meter"));
+    }
+
+    @Test
+    public void testSaveValidation_EmptyAndInvalidMetersRejected() {
+        authenticate("emp1", "EMPLOYEE");
+
+        Map<String, Object> missingClose = new HashMap<>();
+        missingClose.put("pump", "Petrol nozzle 1");
+        missingClose.put("date", "2026-09-06");
+        missingClose.put("user_id", "11");
+        missingClose.put("open_meter", "100");
+        missingClose.put("close_meter", "");
+
+        Map<String, Object> payload1 = new HashMap<>();
+        payload1.put("petrolInputData", Collections.singletonList(missingClose));
+        ResponseEntity<ApiResponse> resp1 = purchaseController.saveFuelData(payload1);
+        assertEquals(400, resp1.getStatusCodeValue());
+        assertTrue(resp1.getBody().getMessage().contains("Closing Meter is required"));
+
+        Map<String, Object> nonNumeric = new HashMap<>();
+        nonNumeric.put("pump", "Petrol nozzle 1");
+        nonNumeric.put("date", "2026-09-06");
+        nonNumeric.put("user_id", "11");
+        nonNumeric.put("open_meter", "abc");
+        nonNumeric.put("close_meter", "200");
+
+        Map<String, Object> payload2 = new HashMap<>();
+        payload2.put("petrolInputData", Collections.singletonList(nonNumeric));
+        ResponseEntity<ApiResponse> resp2 = purchaseController.saveFuelData(payload2);
+        assertEquals(400, resp2.getStatusCodeValue());
+        assertTrue(resp2.getBody().getMessage().contains("Invalid numeric readings"));
     }
 
     @Test
@@ -335,41 +272,6 @@ public class MeterCarryForwardTest {
         ResponseEntity<ApiResponse> response = purchaseController.saveFuelData(payload);
         assertEquals(400, response.getStatusCodeValue());
         assertTrue(response.getBody().getMessage().contains("cannot be negative"));
-    }
-
-    @Test
-    public void testConcurrentEmployeeConflict_RejectMismatchOpening() {
-        authenticate("emp2", "EMPLOYEE");
-
-        // Given: DB currently has latest closing as 2000 (e.g. emp1 saved Afternoon just now)
-        PetrolSell latestRecord = new PetrolSell();
-        latestRecord.setClose_meter("2000");
-        latestRecord.setDate("2026-09-05");
-        latestRecord.setShift("Afternoon");
-        latestRecord.setPump("Petrol nozzle 1");
-
-        when(petrolSellRepository.findPreviousClosingRecord(
-                eq("Petrol nozzle 1"), eq("2026-09-05"), eq(3), anyInt(), anyList()))
-                .thenReturn(Optional.of(latestRecord));
-
-        // When: emp2 attempts to save Night shift with obsolete opening 1500
-        Map<String, Object> payload = new HashMap<>();
-        List<Map<String, Object>> petrolList = new ArrayList<>();
-        Map<String, Object> row = new HashMap<>();
-        row.put("pump", "Petrol nozzle 1");
-        row.put("date", "2026-09-05");
-        row.put("user_id", "22");
-        row.put("shift", "Night");
-        row.put("open_meter", "1500"); // Mismatch: DB has 2000
-        row.put("close_meter", "2500");
-        row.put("testing", "0");
-        row.put("rate", "96.50");
-        petrolList.add(row);
-        payload.put("petrolInputData", petrolList);
-
-        ResponseEntity<ApiResponse> response = purchaseController.saveFuelData(payload);
-        assertEquals(400, response.getStatusCodeValue());
-        assertTrue(response.getBody().getMessage().contains("Opening Meter must match previous Closing Meter"));
     }
 
     @Test
@@ -401,121 +303,20 @@ public class MeterCarryForwardTest {
     }
 
     @Test
-    public void testEditClosingMeter_BlockedWhenSubsequentRecordExists() {
+    public void testEditClosingMeter_AllowedIndependentlyWhenSubsequentRecordExists() {
         authenticate("manager", "PUMP_MANAGER");
 
-        // Given: existing record has close_meter 1500
-        PetrolSell existingRecord = new PetrolSell();
-        existingRecord.setId(10);
-        existingRecord.setDate("2026-09-05");
-        existingRecord.setShift("Morning");
-        existingRecord.setPump("Petrol nozzle 1");
-        existingRecord.setClose_meter("1500");
-        existingRecord.setUserId("11");
-
-        when(petrolSellRepository.findById(10)).thenReturn(Optional.of(existingRecord));
-
-        // And a subsequent record exists (e.g. Afternoon shift entry depends on this 1500)
-        PetrolSell subsequentRecord = new PetrolSell();
-        subsequentRecord.setId(11);
-        subsequentRecord.setDate("2026-09-05");
-        subsequentRecord.setShift("Afternoon");
-        subsequentRecord.setPump("Petrol nozzle 1");
-        subsequentRecord.setOpen_meter("1500");
-
-        when(petrolSellRepository.findSubsequentRecord(
-                eq("Petrol nozzle 1"), eq("2026-09-05"), eq(1), eq(10), anyList()))
-                .thenReturn(Optional.of(subsequentRecord));
-
-        // When: Manager tries to change close_meter to 1550
         PetrolSell updateRequest = new PetrolSell();
         updateRequest.setId(10);
         updateRequest.setDate("2026-09-05");
         updateRequest.setShift("Morning");
         updateRequest.setPump("Petrol nozzle 1");
+        updateRequest.setOpen_meter("1000");
         updateRequest.setClose_meter("1550");
 
         ResponseEntity<ApiResponse> response = purchaseController.updatePetrolsell(updateRequest);
-        assertEquals(400, response.getStatusCodeValue());
-        assertTrue(response.getBody().getMessage().contains("Cannot edit Closing Meter because subsequent meter entries depend on it"));
-    }
-
-    @Test
-    public void testPumpDataIsolation_Pump2NeverAccessesPump1Data() {
-        // Authenticate as Pump 2 employee (pump2_emp1, id 211, pumpId 2)
-        authenticate("pump2_emp1", "EMPLOYEE");
-
-        // When requesting previous closing meter for Pump 2
-        when(petrolSellRepository.findPreviousClosingRecord(
-                eq("Petrol nozzle 1"), eq("2026-09-06"), eq(1), anyInt(), anyList()))
-                .thenReturn(Optional.empty());
-
-        ResponseEntity<Map<String, Object>> response = purchaseController.getOpeningMeterEndpoint(
-                "petrol", "Petrol nozzle 1", null, "2026-09-06", null, "Morning", null, "211");
-
-        assertNotNull(response);
         assertEquals(200, response.getStatusCodeValue());
-
-        // Verify the repository was called with user IDs strictly belonging to Pump 2, never Pump 1 (11, 22, 100)
-        verify(petrolSellRepository).findPreviousClosingRecord(
-                eq("Petrol nozzle 1"), eq("2026-09-06"), eq(1), anyInt(),
-                argThat(list -> {
-                    List<String> userIds = (List<String>) list;
-                    // Must contain Pump 2 user ID
-                    assertTrue(userIds.contains("211") || userIds.contains("222") || userIds.contains("200"));
-                    // Must NOT contain any Pump 1 user IDs
-                    assertFalse(userIds.contains("11"));
-                    assertFalse(userIds.contains("22"));
-                    assertFalse(userIds.contains("100"));
-                    return true;
-                }));
-    }
-
-    @Test
-    public void testIsSameDateFlag_SameDateVsPreviousDate() {
-        authenticate("emp2", "EMPLOYEE");
-
-        // Case 1: Same date record (2026-09-06)
-        PetrolSell sameDateRecord = new PetrolSell();
-        sameDateRecord.setDate("2026-09-06");
-        sameDateRecord.setShift("Morning");
-        sameDateRecord.setClose_meter("3000");
-        sameDateRecord.setEmployeeName("emp1");
-        sameDateRecord.setPump("Petrol nozzle 1");
-
-        when(petrolSellRepository.findPreviousClosingRecord(
-                eq("Petrol nozzle 1"), eq("2026-09-06"), eq(2), anyInt(), anyList()))
-                .thenReturn(Optional.of(sameDateRecord));
-
-        ResponseEntity<Map<String, Object>> sameDateResp = purchaseController.getOpeningMeterEndpoint(
-                "petrol", "Petrol nozzle 1", null, "2026-09-06", null, "Afternoon", null, "22");
-
-        assertNotNull(sameDateResp);
-        Map<String, Object> sameBody = sameDateResp.getBody();
-        assertNotNull(sameBody);
-        assertEquals(true, sameBody.get("isSameDate"));
-        assertEquals("3000", sameBody.get("openingMeter"));
-
-        // Case 2: Previous day record (2026-09-05)
-        PetrolSell prevDateRecord = new PetrolSell();
-        prevDateRecord.setDate("2026-09-05");
-        prevDateRecord.setShift("Night");
-        prevDateRecord.setClose_meter("2800");
-        prevDateRecord.setEmployeeName("emp1");
-        prevDateRecord.setPump("Petrol nozzle 1");
-
-        when(petrolSellRepository.findPreviousClosingRecord(
-                eq("Petrol nozzle 1"), eq("2026-09-06"), eq(1), anyInt(), anyList()))
-                .thenReturn(Optional.of(prevDateRecord));
-
-        ResponseEntity<Map<String, Object>> prevDateResp = purchaseController.getOpeningMeterEndpoint(
-                "petrol", "Petrol nozzle 1", null, "2026-09-06", null, "Morning", null, "22");
-
-        assertNotNull(prevDateResp);
-        Map<String, Object> prevBody = prevDateResp.getBody();
-        assertNotNull(prevBody);
-        assertEquals(false, prevBody.get("isSameDate"));
-        assertEquals("2800", prevBody.get("openingMeter"));
+        verify(petrolSellRepository).save(updateRequest);
     }
 
     @Test

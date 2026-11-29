@@ -71,11 +71,11 @@ public class DynamicRoutingDataSource extends AbstractRoutingDataSource {
 
         // Sensible connection pool configuration for dynamic tenant pools
         config.setMaximumPoolSize(10);
-        config.setMinimumIdle(2);
-        config.setIdleTimeout(180000);
-        config.setMaxLifetime(900000);
+        config.setMinimumIdle(1);
+        config.setIdleTimeout(60000);
+        config.setMaxLifetime(120000);
         config.setConnectionTimeout(15000);
-        config.setValidationTimeout(3000);
+        config.setValidationTimeout(1500);
         config.setPoolName("HikariPool-" + dbName);
         config.setConnectionTestQuery("SELECT 1");
 

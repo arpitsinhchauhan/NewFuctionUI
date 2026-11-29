@@ -165,12 +165,8 @@ public class PurchaseControllerIsolationTest {
     }
 
     @Test
-    public void testGetPreviousClosingMeter_ReturnsPreviousUserClosingMeter() {
+    public void testGetPreviousClosingMeter_ReturnsEmptyForManualEntry() {
         authenticate("NC_22", "EMPLOYEE");
-
-        when(petrolSellRepository.findPreviousClosingMeter(
-                eq("Petrol nozzle 1"), eq("2026-09-05"), anyInt(), anyList()))
-                .thenReturn(Optional.of("12345.50"));
 
         org.springframework.http.ResponseEntity<Map<String, Object>> response =
                 purchaseController.getPreviousClosingMeter("petrol", "Petrol nozzle 1", "2026-09-05", null, "22");
@@ -180,7 +176,8 @@ public class PurchaseControllerIsolationTest {
         Map<String, Object> body = response.getBody();
         assertNotNull(body);
         assertEquals(true, body.get("success"));
-        assertEquals("12345.50", body.get("previousClosingMeter"));
+        assertEquals("", body.get("previousClosingMeter"));
+        assertEquals(false, body.get("hasPreviousData"));
     }
 
     @Test
@@ -327,19 +324,12 @@ public class PurchaseControllerIsolationTest {
 
     @Test
     public void testNextBusinessDate_NoAutomaticFutureRecordCreated() {
-        // When checking previous closing meter for 2026-09-21, EMP3's 2800 closing on 2026-09-20 is suggested
-        when(petrolSellRepository.findPreviousClosingRecord(eq("Petrol nozzle 1"), eq("2026-09-21"), anyInt(), any(), anyList()))
-                .thenReturn(Optional.of(new PetrolSell() {{
-                    setDate("2026-09-20");
-                    setClose_meter("2800");
-                    setShift("Night");
-                }}));
-
         ResponseEntity<Map<String, Object>> response =
                 purchaseController.getPreviousClosingMeter("petrol", "Petrol nozzle 1", "2026-09-21", null, "100");
 
         assertEquals(200, response.getStatusCodeValue());
-        assertEquals("2800", response.getBody().get("previousClosingMeter"));
+        assertEquals("", response.getBody().get("previousClosingMeter"));
+        assertEquals(false, response.getBody().get("hasPreviousData"));
         // Verified: NO record is saved or inserted automatically into petrolSellRepository
         verify(petrolSellRepository, never()).save(any());
         verify(petrolSellRepository, never()).saveAll(any());

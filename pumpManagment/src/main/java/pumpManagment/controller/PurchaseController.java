@@ -917,22 +917,6 @@ public class PurchaseController {
 
     @PostMapping("/updatePetrolsell")
     public ResponseEntity<ApiResponse> updatePetrolsell(@RequestBody PetrolSell petrolSell) {
-        if (petrolSell.getId() != null) {
-            Optional<PetrolSell> existingOpt = petrolSellRepository.findById(petrolSell.getId());
-            if (existingOpt.isPresent()) {
-                PetrolSell oldRecord = existingOpt.get();
-                String oldClose = oldRecord.getClose_meter();
-                String newClose = petrolSell.getClose_meter();
-                if (oldClose != null && newClose != null && !oldClose.trim().equals(newClose.trim())) {
-                    List<String> userIds = getPumpStationUserIds(oldRecord.getUserId());
-                    int sOrder = getShiftOrder(oldRecord.getShift());
-                    Optional<PetrolSell> subsequent = petrolSellRepository.findSubsequentRecord(oldRecord.getPump(), oldRecord.getDate(), sOrder, oldRecord.getId(), userIds);
-                    if (subsequent.isPresent()) {
-                        return ResponseEntity.badRequest().body(new ApiResponse("Cannot edit Closing Meter because subsequent meter entries depend on it. Please adjust or delete subsequent entries first to maintain meter continuity."));
-                    }
-                }
-            }
-        }
         petrolSellRepository.save(petrolSell);
         ApiResponse response = new ApiResponse("PetrolSell updated and saved successfully");
         return ResponseEntity.ok(response);
@@ -1003,22 +987,6 @@ public class PurchaseController {
 
     @PostMapping("/updateDieselsell")
     public ResponseEntity<ApiResponse> Updatedieselsell(@RequestBody Dieselsell dieselsell) {
-        if (dieselsell.getId() != null) {
-            Optional<Dieselsell> existingOpt = dieselSellRepository.findById(dieselsell.getId());
-            if (existingOpt.isPresent()) {
-                Dieselsell oldRecord = existingOpt.get();
-                String oldClose = oldRecord.getClose_meter();
-                String newClose = dieselsell.getClose_meter();
-                if (oldClose != null && newClose != null && !oldClose.trim().equals(newClose.trim())) {
-                    List<String> userIds = getPumpStationUserIds(oldRecord.getUserId());
-                    int sOrder = getShiftOrder(oldRecord.getShift());
-                    Optional<Dieselsell> subsequent = dieselSellRepository.findSubsequentRecord(oldRecord.getPump(), oldRecord.getDate(), sOrder, oldRecord.getId(), userIds);
-                    if (subsequent.isPresent()) {
-                        return ResponseEntity.badRequest().body(new ApiResponse("Cannot edit Closing Meter because subsequent meter entries depend on it. Please adjust or delete subsequent entries first to maintain meter continuity."));
-                    }
-                }
-            }
-        }
         dieselSellRepository.save(dieselsell);
         ApiResponse response = new ApiResponse("Dieselsell updated and saved successfully");
         return ResponseEntity.ok(response);
@@ -1083,22 +1051,6 @@ public class PurchaseController {
 
     @PostMapping("/updateXpPetrolsell")
     public ResponseEntity<ApiResponse> updateXPPetrolsell(@RequestBody xpPetrol xpPetrol) {
-        if (xpPetrol.getId() != null) {
-            Optional<xpPetrol> existingOpt = xpPetorlRepository.findById(xpPetrol.getId());
-            if (existingOpt.isPresent()) {
-                xpPetrol oldRecord = existingOpt.get();
-                String oldClose = oldRecord.getClose_meter();
-                String newClose = xpPetrol.getClose_meter();
-                if (oldClose != null && newClose != null && !oldClose.trim().equals(newClose.trim())) {
-                    List<String> userIds = getPumpStationUserIds(oldRecord.getUserId());
-                    int sOrder = getShiftOrder(oldRecord.getShift());
-                    Optional<xpPetrol> subsequent = xpPetorlRepository.findSubsequentRecord(oldRecord.getPump(), oldRecord.getDate(), sOrder, oldRecord.getId(), userIds);
-                    if (subsequent.isPresent()) {
-                        return ResponseEntity.badRequest().body(new ApiResponse("Cannot edit Closing Meter because subsequent meter entries depend on it. Please adjust or delete subsequent entries first to maintain meter continuity."));
-                    }
-                }
-            }
-        }
         xpPetorlRepository.save(xpPetrol);
         ApiResponse response = new ApiResponse("XPPetrol updated and saved successfully");
         return ResponseEntity.ok(response);
@@ -1163,22 +1115,6 @@ public class PurchaseController {
 
     @PostMapping("/updatepowerDiesel")
     public ResponseEntity<ApiResponse> updatepowerDiesel(@RequestBody powerDiesel powerDiesel) {
-        if (powerDiesel.getId() != null) {
-            Optional<powerDiesel> existingOpt = powerDieselRepository.findById(powerDiesel.getId());
-            if (existingOpt.isPresent()) {
-                powerDiesel oldRecord = existingOpt.get();
-                String oldClose = oldRecord.getClose_meter();
-                String newClose = powerDiesel.getClose_meter();
-                if (oldClose != null && newClose != null && !oldClose.trim().equals(newClose.trim())) {
-                    List<String> userIds = getPumpStationUserIds(oldRecord.getUserId());
-                    int sOrder = getShiftOrder(oldRecord.getShift());
-                    Optional<powerDiesel> subsequent = powerDieselRepository.findSubsequentRecord(oldRecord.getPump(), oldRecord.getDate(), sOrder, oldRecord.getId(), userIds);
-                    if (subsequent.isPresent()) {
-                        return ResponseEntity.badRequest().body(new ApiResponse("Cannot edit Closing Meter because subsequent meter entries depend on it. Please adjust or delete subsequent entries first to maintain meter continuity."));
-                    }
-                }
-            }
-        }
         powerDieselRepository.save(powerDiesel);
         ApiResponse response = new ApiResponse("PowerDiesel updated and saved successfully");
         return ResponseEntity.ok(response);
@@ -2764,14 +2700,14 @@ public class PurchaseController {
             System.arraycopy(uidParams, 0, stockParams, 1, uidParams.length);
 
             List<Double> dStocks = jdbcTemplate.query(
-                    "SELECT dieselopenstock FROM dailydieselstock WHERE date = ? AND user_id IN (" + placeholders + ") GROUP BY user_id",
+                    "SELECT dieselopenstock FROM dailydieselstock WHERE date = ? AND user_id IN (" + placeholders + ")",
                     stockParams, (rs, rowNum) -> rs.getDouble(1));
             for (Double v : dStocks) {
                 if (v != null) dieselStock += v;
             }
 
             List<Double> pStocks = jdbcTemplate.query(
-                    "SELECT openstock FROM dailystock WHERE date = ? AND user_id IN (" + placeholders + ") GROUP BY user_id",
+                    "SELECT openstock FROM dailystock WHERE date = ? AND user_id IN (" + placeholders + ")",
                     stockParams, (rs, rowNum) -> rs.getDouble(1));
             for (Double v : pStocks) {
                 if (v != null) petrolStock += v;
@@ -3484,7 +3420,7 @@ public class PurchaseController {
                 + "FROM ( "
                 + "SELECT "
                 + "date, "
-                + "pump, "
+                + "COALESCE(pump, '') AS pump, "
                 + "CAST(REPLACE(SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(open_meter, '') ORDER BY id ASC SEPARATOR '||'), '||', 1), ',', '') AS DECIMAL(15,2)) AS first_open, "
                 + "CAST(REPLACE(SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(close_meter, '') ORDER BY id DESC SEPARATOR '||'), '||', 1), ',', '') AS DECIMAL(15,2)) AS last_close, "
                 + "SUM(total) AS total, "
@@ -3511,7 +3447,7 @@ public class PurchaseController {
                 + "FROM ( "
                 + "SELECT "
                 + "date, "
-                + "pump, "
+                + "COALESCE(pump, '') AS pump, "
                 + "CAST(REPLACE(SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(open_meter, '') ORDER BY id ASC SEPARATOR '||'), '||', 1), ',', '') AS DECIMAL(15,2)) AS first_open, "
                 + "CAST(REPLACE(SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(close_meter, '') ORDER BY id DESC SEPARATOR '||'), '||', 1), ',', '') AS DECIMAL(15,2)) AS last_close, "
                 + "SUM(total) AS total, "
@@ -3658,7 +3594,7 @@ public class PurchaseController {
                 + "FROM ( "
                 + "SELECT "
                 + "date, "
-                + "pump, "
+                + "COALESCE(pump, '') AS pump, "
                 + "CAST(REPLACE(SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(open_meter, '') ORDER BY id ASC SEPARATOR '||'), '||', 1), ',', '') AS DECIMAL(15,2)) AS first_open, "
                 + "CAST(REPLACE(SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(close_meter, '') ORDER BY id DESC SEPARATOR '||'), '||', 1), ',', '') AS DECIMAL(15,2)) AS last_close, "
                 + "SUM(total) AS total, "
@@ -3682,7 +3618,7 @@ public class PurchaseController {
                 + "FROM ( "
                 + "SELECT "
                 + "date, "
-                + "pump, "
+                + "COALESCE(pump, '') AS pump, "
                 + "CAST(REPLACE(SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(open_meter, '') ORDER BY id ASC SEPARATOR '||'), '||', 1), ',', '') AS DECIMAL(15,2)) AS first_open, "
                 + "CAST(REPLACE(SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(close_meter, '') ORDER BY id DESC SEPARATOR '||'), '||', 1), ',', '') AS DECIMAL(15,2)) AS last_close, "
                 + "SUM(total) AS total, "
@@ -4275,9 +4211,6 @@ public class PurchaseController {
             Map<String, Object> data,
             boolean isOverrideAllowed) {
         String pump = (String) data.get("pump");
-        String date = (String) data.get("date");
-        String userId = (String) data.get("user_id");
-        String shift = data.get("shift") != null ? String.valueOf(data.get("shift")) : "Morning";
 
         String openMeterStr = data.get("open_meter") != null ? String.valueOf(data.get("open_meter")).trim() : "";
         String closeMeterStr = data.get("close_meter") != null ? String.valueOf(data.get("close_meter")).trim() : "";
@@ -4285,6 +4218,13 @@ public class PurchaseController {
         String rateStr = data.get("rate") != null ? String.valueOf(data.get("rate")).trim() : "";
 
         if (openMeterStr.isEmpty() && closeMeterStr.isEmpty()) return;
+
+        if (openMeterStr.isEmpty()) {
+            throw new IllegalArgumentException("Opening Meter is required for nozzle: " + pump);
+        }
+        if (closeMeterStr.isEmpty()) {
+            throw new IllegalArgumentException("Closing Meter is required for nozzle: " + pump);
+        }
 
         double openM = 0;
         double closeM = 0;
@@ -4312,77 +4252,11 @@ public class PurchaseController {
         if (rate < 0) {
             throw new IllegalArgumentException("Rate cannot be negative on " + pump);
         }
-        if (closeM <= openM) {
-            throw new IllegalArgumentException("Closing Meter (" + closeM + ") must be greater than Opening Meter (" + openM + ") on " + pump);
+        if (closeM < openM) {
+            throw new IllegalArgumentException("Closing Meter (" + closeM + ") must not be less than Opening Meter (" + openM + ") on " + pump);
         }
         if ((closeM - openM) - testing < 0) {
             throw new IllegalArgumentException("Net Sale cannot be negative on " + pump);
-        }
-
-        // Concurrency re-check: Verify Opening Meter matches latest completed DB Closing Meter
-        if (!isOverrideAllowed) {
-            Map<String, Object> latestDetails = fetchOpeningMeterDetails(fuelType, pump, date, shift, null, userId);
-            boolean hasPrev = Boolean.TRUE.equals(latestDetails.get("hasPreviousData"));
-            if (hasPrev) {
-                String expectedCloseStr = (String) latestDetails.get("openingMeter");
-                if (expectedCloseStr != null && !expectedCloseStr.trim().isEmpty()) {
-                    double expectedOpen = Double.parseDouble(expectedCloseStr.trim());
-                    if (Math.abs(openM - expectedOpen) > 0.01) {
-                        throw new IllegalStateException("Opening Meter must match previous Closing Meter for " + pump + ". Expected Opening: " + expectedOpen + ", Entered Opening: " + openM);
-                    }
-                }
-            }
-
-            // Check if Closing is changed and subsequent records already exist on a future date/shift
-            List<String> stationUserIds = getPumpStationUserIds(userId);
-            int sOrder = getShiftOrder(shift);
-            if (!stationUserIds.isEmpty()) {
-                if ("petrol".equalsIgnoreCase(fuelType)) {
-                    Optional<PetrolSell> subOpt = petrolSellRepository.findSubsequentRecord(pump, date, sOrder, null, stationUserIds);
-                    if (subOpt.isPresent()) {
-                        PetrolSell sub = subOpt.get();
-                        if (sub.getOpen_meter() != null && !sub.getOpen_meter().trim().isEmpty()) {
-                            double nextOpen = Double.parseDouble(sub.getOpen_meter().trim());
-                            if (Math.abs(closeM - nextOpen) > 0.01) {
-                                throw new IllegalStateException("Cannot change Closing Meter to " + closeM + " because subsequent record exists on " + sub.getDate() + " with Opening Meter " + nextOpen + ". Modify subsequent record first or request override.");
-                            }
-                        }
-                    }
-                } else if ("diesel".equalsIgnoreCase(fuelType)) {
-                    Optional<Dieselsell> subOpt = dieselSellRepository.findSubsequentRecord(pump, date, sOrder, null, stationUserIds);
-                    if (subOpt.isPresent()) {
-                        Dieselsell sub = subOpt.get();
-                        if (sub.getOpen_meter() != null && !sub.getOpen_meter().trim().isEmpty()) {
-                            double nextOpen = Double.parseDouble(sub.getOpen_meter().trim());
-                            if (Math.abs(closeM - nextOpen) > 0.01) {
-                                throw new IllegalStateException("Cannot change Closing Meter to " + closeM + " because subsequent record exists on " + sub.getDate() + " with Opening Meter " + nextOpen + ". Modify subsequent record first or request override.");
-                            }
-                        }
-                    }
-                } else if ("xppetrol".equalsIgnoreCase(fuelType) || "xp_petrol".equalsIgnoreCase(fuelType)) {
-                    Optional<xpPetrol> subOpt = xpPetorlRepository.findSubsequentRecord(pump, date, sOrder, null, stationUserIds);
-                    if (subOpt.isPresent()) {
-                        xpPetrol sub = subOpt.get();
-                        if (sub.getOpen_meter() != null && !sub.getOpen_meter().trim().isEmpty()) {
-                            double nextOpen = Double.parseDouble(sub.getOpen_meter().trim());
-                            if (Math.abs(closeM - nextOpen) > 0.01) {
-                                throw new IllegalStateException("Cannot change Closing Meter to " + closeM + " because subsequent record exists on " + sub.getDate() + " with Opening Meter " + nextOpen + ". Modify subsequent record first or request override.");
-                            }
-                        }
-                    }
-                } else if ("powerdiesel".equalsIgnoreCase(fuelType) || "power_diesel".equalsIgnoreCase(fuelType)) {
-                    Optional<powerDiesel> subOpt = powerDieselRepository.findSubsequentRecord(pump, date, sOrder, null, stationUserIds);
-                    if (subOpt.isPresent()) {
-                        powerDiesel sub = subOpt.get();
-                        if (sub.getOpen_meter() != null && !sub.getOpen_meter().trim().isEmpty()) {
-                            double nextOpen = Double.parseDouble(sub.getOpen_meter().trim());
-                            if (Math.abs(closeM - nextOpen) > 0.01) {
-                                throw new IllegalStateException("Cannot change Closing Meter to " + closeM + " because subsequent record exists on " + sub.getDate() + " with Opening Meter " + nextOpen + ". Modify subsequent record first or request override.");
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -5660,137 +5534,19 @@ public class PurchaseController {
             String shift,
             Integer currentId,
             String userId) {
+        // Opening and Closing meters are entered manually and independently per entry.
+        // Do not auto-populate Opening Meter from previous dates or shifts.
         Map<String, Object> res = new HashMap<>();
-
-        String effectiveUserId = userId;
-        try {
-            org.springframework.security.core.Authentication auth =
-                    org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-            if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
-                DAOUser authUser = userRepository.findByUsername(auth.getName());
-                if (authUser != null && authUser.getId() != null) {
-                    effectiveUserId = String.valueOf(authUser.getId());
-                }
-            }
-        } catch (Exception ignored) {}
-
-        List<String> userIds = (effectiveUserId != null && !effectiveUserId.trim().isEmpty() && !"null".equalsIgnoreCase(effectiveUserId.trim()))
-                ? getPumpStationUserIds(effectiveUserId.trim())
-                : new ArrayList<>();
-
-        Integer safeCurrentId = (currentId != null) ? currentId : 999999999;
-        int shiftOrder = getShiftOrder(shift);
-
-        String openingMeter = "";
-        String sourceDate = null;
-        String sourceClosing = null;
-        String sourceEmployee = null;
-        String sourceShift = null;
-        String sourceRate = null;
-        boolean hasPreviousData = false;
-
-        if ("petrol".equalsIgnoreCase(fuelType)) {
-            Optional<PetrolSell> record = Optional.empty();
-            if (!userIds.isEmpty()) {
-                record = petrolSellRepository.findPreviousClosingRecord(pump, date, shiftOrder, safeCurrentId, userIds);
-            }
-            if (record.isPresent()) {
-                PetrolSell ps = record.get();
-                openingMeter = ps.getClose_meter() != null ? ps.getClose_meter() : "";
-                sourceDate = ps.getDate();
-                sourceClosing = ps.getClose_meter();
-                sourceEmployee = (ps.getEmployeeName() != null && !ps.getEmployeeName().trim().isEmpty()) ? ps.getEmployeeName() : ps.getUserId();
-                sourceShift = ps.getShift();
-                sourceRate = ps.getRate();
-                hasPreviousData = !openingMeter.isEmpty();
-            } else if (!userIds.isEmpty()) {
-                Optional<String> legacy = petrolSellRepository.findPreviousClosingMeter(pump, date, safeCurrentId, userIds);
-                if (legacy.isPresent() && !legacy.get().isEmpty()) {
-                    openingMeter = legacy.get();
-                    sourceClosing = legacy.get();
-                    hasPreviousData = true;
-                }
-            }
-        } else if ("diesel".equalsIgnoreCase(fuelType)) {
-            Optional<Dieselsell> record = Optional.empty();
-            if (!userIds.isEmpty()) {
-                record = dieselSellRepository.findPreviousClosingRecord(pump, date, shiftOrder, safeCurrentId, userIds);
-            }
-            if (record.isPresent()) {
-                Dieselsell ds = record.get();
-                openingMeter = ds.getClose_meter() != null ? ds.getClose_meter() : "";
-                sourceDate = ds.getDate();
-                sourceClosing = ds.getClose_meter();
-                sourceEmployee = (ds.getEmployeeName() != null && !ds.getEmployeeName().trim().isEmpty()) ? ds.getEmployeeName() : ds.getUserId();
-                sourceShift = ds.getShift();
-                sourceRate = ds.getRate();
-                hasPreviousData = !openingMeter.isEmpty();
-            } else if (!userIds.isEmpty()) {
-                Optional<String> legacy = dieselSellRepository.findPreviousClosingMeter(pump, date, safeCurrentId, userIds);
-                if (legacy.isPresent() && !legacy.get().isEmpty()) {
-                    openingMeter = legacy.get();
-                    sourceClosing = legacy.get();
-                    hasPreviousData = true;
-                }
-            }
-        } else if ("powerdiesel".equalsIgnoreCase(fuelType) || "power_diesel".equalsIgnoreCase(fuelType)) {
-            Optional<powerDiesel> record = Optional.empty();
-            if (!userIds.isEmpty()) {
-                record = powerDieselRepository.findPreviousClosingRecord(pump, date, shiftOrder, safeCurrentId, userIds);
-            }
-            if (record.isPresent()) {
-                powerDiesel pd = record.get();
-                openingMeter = pd.getClose_meter() != null ? pd.getClose_meter() : "";
-                sourceDate = pd.getDate();
-                sourceClosing = pd.getClose_meter();
-                sourceEmployee = (pd.getEmployeeName() != null && !pd.getEmployeeName().trim().isEmpty()) ? pd.getEmployeeName() : pd.getUserId();
-                sourceShift = pd.getShift();
-                sourceRate = pd.getRate();
-                hasPreviousData = !openingMeter.isEmpty();
-            } else if (!userIds.isEmpty()) {
-                Optional<String> legacy = powerDieselRepository.findPreviousClosingMeter(pump, date, safeCurrentId, userIds);
-                if (legacy.isPresent() && !legacy.get().isEmpty()) {
-                    openingMeter = legacy.get();
-                    sourceClosing = legacy.get();
-                    hasPreviousData = true;
-                }
-            }
-        } else if ("xppetrol".equalsIgnoreCase(fuelType) || "xp_petrol".equalsIgnoreCase(fuelType)) {
-            Optional<xpPetrol> record = Optional.empty();
-            if (!userIds.isEmpty()) {
-                record = xpPetorlRepository.findPreviousClosingRecord(pump, date, shiftOrder, safeCurrentId, userIds);
-            }
-            if (record.isPresent()) {
-                xpPetrol xp = record.get();
-                openingMeter = xp.getClose_meter() != null ? xp.getClose_meter() : "";
-                sourceDate = xp.getDate();
-                sourceClosing = xp.getClose_meter();
-                sourceEmployee = (xp.getEmployeeName() != null && !xp.getEmployeeName().trim().isEmpty()) ? xp.getEmployeeName() : xp.getUserId();
-                sourceShift = xp.getShift();
-                sourceRate = xp.getRate();
-                hasPreviousData = !openingMeter.isEmpty();
-            } else if (!userIds.isEmpty()) {
-                Optional<String> legacy = xpPetorlRepository.findPreviousClosingMeter(pump, date, safeCurrentId, userIds);
-                if (legacy.isPresent() && !legacy.get().isEmpty()) {
-                    openingMeter = legacy.get();
-                    sourceClosing = legacy.get();
-                    hasPreviousData = true;
-                }
-            }
-        }
-
-        boolean isSameDate = (sourceDate != null && date != null && sourceDate.trim().equals(date.trim()));
-
         res.put("success", true);
-        res.put("openingMeter", openingMeter);
-        res.put("previousClosingMeter", openingMeter);
-        res.put("rate", sourceRate);
-        res.put("sourceDate", sourceDate);
-        res.put("sourceClosing", sourceClosing);
-        res.put("sourceEmployee", sourceEmployee);
-        res.put("sourceShift", sourceShift);
-        res.put("hasPreviousData", hasPreviousData);
-        res.put("isSameDate", isSameDate);
+        res.put("openingMeter", "");
+        res.put("previousClosingMeter", "");
+        res.put("rate", null);
+        res.put("sourceDate", null);
+        res.put("sourceClosing", null);
+        res.put("sourceEmployee", null);
+        res.put("sourceShift", null);
+        res.put("hasPreviousData", false);
+        res.put("isSameDate", false);
         return res;
     }
 

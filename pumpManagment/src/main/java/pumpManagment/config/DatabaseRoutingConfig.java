@@ -41,11 +41,11 @@ public class DatabaseRoutingConfig {
             masterConfig.setPassword(dbPassword);
             masterConfig.setDriverClassName("com.mysql.cj.jdbc.Driver");
             masterConfig.setMaximumPoolSize(20);
-            masterConfig.setMinimumIdle(5);
-            masterConfig.setIdleTimeout(180000);
-            masterConfig.setMaxLifetime(900000);
-            masterConfig.setConnectionTimeout(20000);
-            masterConfig.setValidationTimeout(3000);
+            masterConfig.setMinimumIdle(1);
+            masterConfig.setIdleTimeout(60000);
+            masterConfig.setMaxLifetime(120000);
+            masterConfig.setConnectionTimeout(15000);
+            masterConfig.setValidationTimeout(1500);
             masterConfig.setPoolName("HikariPool-petrol_pump");
             masterConfig.setConnectionTestQuery("SELECT 1");
 

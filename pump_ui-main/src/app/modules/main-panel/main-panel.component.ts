@@ -308,7 +308,6 @@ export class MainPanelComponent implements OnInit, OnDestroy {
     this.use.checkEodLock(formatted, this.userId).subscribe(res => {
       this.isDayLocked = res && res.locked;
     });
-    setTimeout(() => this.fetchPreviousClosingMeters(), 300);
   }
 
 
@@ -621,84 +620,38 @@ export class MainPanelComponent implements OnInit, OnDestroy {
     this.showSelectedDate();
   }
 
-  checkOpeningMismatch(pump: any) {
-    if (pump && pump.autoOpeningMeter !== undefined && pump.autoOpeningMeter !== null && pump.openingMeter !== null) {
-      pump.warningMismatch = (+pump.openingMeter !== +pump.autoOpeningMeter);
-    } else {
-      pump.warningMismatch = false;
-    }
-  }
+  private validateNozzleMeters(rows: any[], label: string): string | null {
+    for (const row of rows) {
+      const hasAnyValue =
+        (row.openingMeter !== null && row.openingMeter !== undefined && row.openingMeter !== '') ||
+        (row.closingMeter !== null && row.closingMeter !== undefined && row.closingMeter !== '') ||
+        (row.testing !== null && row.testing !== undefined && row.testing !== '' && Number(row.testing) !== 0) ||
+        (row.rate !== null && row.rate !== undefined && row.rate !== '' && Number(row.rate) !== 0);
 
-  fetchPreviousClosingMeters() {
-    if (!this.reportDate) return;
-    const formatted = this.use.getFormattedDate(this.reportDate);
-    const uid = this.userId || localStorage.getItem('userId') || '';
-
-    const shift = this.selectedShift || undefined;
-
-    // Petrol
-    this.petrolPumps.slice(0, this.showPetrolPumpsCount).forEach((pump, index) => {
-      if (pump.openingMeter === null || pump.openingMeter === 0) {
-        this.use.getPreviousClosingMeter('petrol', pump.name, formatted, shift, pump.id, uid).subscribe(res => {
-          if (res && res.previousClosingMeter !== undefined && res.previousClosingMeter !== null && res.previousClosingMeter !== '') {
-            if (pump.openingMeter === null || pump.openingMeter === 0) {
-              pump.openingMeter = +res.previousClosingMeter;
-              pump.autoOpeningMeter = +res.previousClosingMeter;
-              this.calculatePetrol(index);
-            }
-          }
-        });
+      if (!hasAnyValue) {
+        continue;
       }
-    });
 
-    // Diesel
-    this.dieselPumps.slice(0, this.showDieselPumpsCount).forEach((pump, index) => {
-      if (pump.openingMeter === null || pump.openingMeter === 0) {
-        this.use.getPreviousClosingMeter('diesel', pump.name, formatted, shift, pump.id, uid).subscribe(res => {
-          if (res && res.previousClosingMeter !== undefined && res.previousClosingMeter !== null && res.previousClosingMeter !== '') {
-            if (pump.openingMeter === null || pump.openingMeter === 0) {
-              pump.openingMeter = +res.previousClosingMeter;
-              pump.autoOpeningMeter = +res.previousClosingMeter;
-              this.calculateDiesel(index);
-            }
-          }
-        });
+      if (row.openingMeter === null || row.openingMeter === undefined || row.openingMeter === '') {
+        return `Opening Meter is required for ${row.name || label}.`;
       }
-    });
+      if (row.closingMeter === null || row.closingMeter === undefined || row.closingMeter === '') {
+        return `Closing Meter is required for ${row.name || label}.`;
+      }
 
-    // XP Petrol
-    if (this.showXpPetrolCount > 0) {
-      this.xpPetrol.slice(0, this.showXpPetrolCount).forEach((pump, index) => {
-        if (pump.openingMeter === null || pump.openingMeter === 0) {
-          this.use.getPreviousClosingMeter('xppetrol', pump.name, formatted, shift, pump.id, uid).subscribe(res => {
-            if (res && res.previousClosingMeter !== undefined && res.previousClosingMeter !== null && res.previousClosingMeter !== '') {
-              if (pump.openingMeter === null || pump.openingMeter === 0) {
-                pump.openingMeter = +res.previousClosingMeter;
-                pump.autoOpeningMeter = +res.previousClosingMeter;
-                this.calculateXpPetrol(index);
-              }
-            }
-          });
-        }
-      });
+      const openM = Number(row.openingMeter);
+      const closeM = Number(row.closingMeter);
+      if (isNaN(openM) || isNaN(closeM)) {
+        return `Invalid numeric meter readings for ${row.name || label}.`;
+      }
+      if (openM < 0 || closeM < 0) {
+        return `Meter readings cannot be negative for ${row.name || label}.`;
+      }
+      if (closeM < openM) {
+        return `Closing Meter (${closeM}) must not be less than Opening Meter (${openM}) for ${row.name || label}.`;
+      }
     }
-
-    // Power Diesel
-    if (this.showPowerDieselCount > 0) {
-      this.powerDiesel.slice(0, this.showPowerDieselCount).forEach((pump, index) => {
-        if (pump.openingMeter === null || pump.openingMeter === 0) {
-          this.use.getPreviousClosingMeter('powerdiesel', pump.name, formatted, shift, pump.id, uid).subscribe(res => {
-            if (res && res.previousClosingMeter !== undefined && res.previousClosingMeter !== null && res.previousClosingMeter !== '') {
-              if (pump.openingMeter === null || pump.openingMeter === 0) {
-                pump.openingMeter = +res.previousClosingMeter;
-                pump.autoOpeningMeter = +res.previousClosingMeter;
-                this.calculatepowerDiesel(index);
-              }
-            }
-          });
-        }
-      });
-    }
+    return null;
   }
 
   onCloseShift() {
@@ -1466,6 +1419,17 @@ export class MainPanelComponent implements OnInit, OnDestroy {
 
 
   Submit() {
+    const validationError =
+      this.validateNozzleMeters(this.petrolPumps.slice(0, this.showPetrolPumpsCount), 'Petrol') ||
+      this.validateNozzleMeters(this.dieselPumps.slice(0, this.showDieselPumpsCount), 'Diesel') ||
+      (this.showXpPetrolCount > 0 ? this.validateNozzleMeters(this.xpPetrol.slice(0, this.showXpPetrolCount), 'XP Petrol') : null) ||
+      (this.showPowerDieselCount > 0 ? this.validateNozzleMeters(this.powerDiesel.slice(0, this.showPowerDieselCount), 'Power Diesel') : null);
+
+    if (validationError) {
+      this.notificationService.failure(validationError);
+      return;
+    }
+
     const formattedDate = this.use.getFormattedDate(this.reportDate);
     this.userId = this.userId || localStorage.getItem('userId');
     //   const petrolInputData = this.petrolPumps
@@ -1652,8 +1616,12 @@ export class MainPanelComponent implements OnInit, OnDestroy {
     forkJoin(operations.map(op =>
       op.pipe(
         catchError(err => {
-          this.notificationService.failure("❌ Error: " + (err.message || "Failed to save data"));
-          return of({ error: true, message: err.message });
+          const backendMsg = (err && err.error && typeof err.error === 'object' && err.error.message)
+            ? err.error.message
+            : (err && typeof err.error === 'string' ? err.error : null);
+          const displayMsg = backendMsg || err.message || 'Failed to save data';
+          this.notificationService.failure("❌ Error: " + displayMsg);
+          return of({ error: true, message: displayMsg });
         })
       )
     )).subscribe(results => {
