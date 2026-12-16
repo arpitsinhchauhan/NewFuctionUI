@@ -1,5 +1,6 @@
 import { Component, Inject, OnInit } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { forkJoin } from 'rxjs';
 import { UserServiceService } from 'app/services/user-service.service';
 import { NotificationService } from 'app/services/notification.service';
 
@@ -14,6 +15,15 @@ export class TankConfigDialogComponent implements OnInit {
   userId: string = '';
   isLoading: boolean = false;
   isSaving: boolean = false;
+  hasSavedChanges: boolean = false;
+  showAddForm: boolean = false;
+  newTank: any = {
+    fuelType: 'petrol',
+    tankName: '',
+    tankCapacity: 20000,
+    warningLimit: 6000,
+    criticalLimit: 3000
+  };
 
   constructor(
     public dialogRef: MatDialogRef<TankConfigDialogComponent>,
@@ -58,41 +68,41 @@ export class TankConfigDialogComponent implements OnInit {
 
     // Resolve Critical Limit in Litres
     let crit = Number(tank.criticalLimit);
-    if (isNaN(crit) || crit === undefined || crit === null) {
+    if (tank.criticalLimit === undefined || tank.criticalLimit === null || isNaN(crit)) {
       if (tank.alertLevel !== undefined && tank.alertLevel !== null) {
         crit = Number(tank.alertLevel);
         // If legacy percentage <= 100, convert to Litres
-        if (crit <= 100) {
+        if (crit > 0 && crit <= 100) {
           crit = Math.round((cap * crit) / 100);
         }
       } else {
         crit = defaultCritical;
       }
-    } else if (crit <= 100) {
+    } else if (crit > 0 && crit <= 100) {
       // Legacy percentage conversion
       crit = Math.round((cap * crit) / 100);
     }
 
     // Resolve Warning Limit in Litres
     let warn = Number(tank.warningLimit);
-    if (isNaN(warn) || warn === undefined || warn === null) {
+    if (tank.warningLimit === undefined || tank.warningLimit === null || isNaN(warn)) {
       const rawMin = tank.minStockLevel !== undefined ? tank.minStockLevel : tank.minimumStock;
       if (rawMin !== undefined && rawMin !== null) {
         warn = Number(rawMin);
         // If legacy percentage <= 100, convert to Litres
-        if (warn <= 100) {
+        if (warn > 0 && warn <= 100) {
           warn = Math.round((cap * warn) / 100);
         }
       } else {
         warn = defaultWarning;
       }
-    } else if (warn <= 100) {
+    } else if (warn > 0 && warn <= 100) {
       // Legacy percentage conversion
       warn = Math.round((cap * warn) / 100);
     }
 
     return {
-      id: tank.id,
+      id: tank.id ?? tank.tankId ?? null,
       pumpId: tank.pumpId,
       userId: this.userId,
       fuelType: tank.fuelType || 'petrol',
@@ -105,39 +115,43 @@ export class TankConfigDialogComponent implements OnInit {
     };
   }
 
-  saveTank(tank: any): void {
+  private validateTankPayload(tank: any): any | null {
     const cap = Number(tank.tankCapacity || tank.capacity);
     const crit = Number(tank.criticalLimit);
     const warn = Number(tank.warningLimit);
+    const name = (tank.tankName || '').trim();
 
-    // Strict Validations required by business rules
+    if (!name) {
+      this.notificationService.failure('Tank name is required.');
+      return null;
+    }
     if (!cap || cap <= 0) {
       this.notificationService.failure('Tank capacity must be greater than 0 Litres.');
-      return;
+      return null;
     }
-    if (crit === undefined || isNaN(crit) || crit < 0) {
+    if (isNaN(crit) || crit < 0) {
       this.notificationService.failure('Critical limit must be 0 or greater.');
-      return;
+      return null;
     }
     if (crit >= cap) {
       this.notificationService.failure(`Critical limit (${crit} L) must be strictly less than capacity (${cap} L).`);
-      return;
+      return null;
     }
-    if (warn === undefined || isNaN(warn) || warn <= crit) {
+    if (isNaN(warn) || warn <= crit) {
       this.notificationService.failure(`Warning limit (${warn} L) must be strictly greater than critical limit (${crit} L).`);
-      return;
+      return null;
     }
     if (warn >= cap) {
       this.notificationService.failure(`Warning limit (${warn} L) must be strictly less than capacity (${cap} L).`);
-      return;
+      return null;
     }
 
-    const payload = {
-      id: tank.id,
-      pumpId: tank.pumpId,
+    return {
+      id: tank.id || null,
+      pumpId: tank.pumpId || null,
       userId: this.userId,
-      fuelType: tank.fuelType,
-      tankName: tank.tankName,
+      fuelType: (tank.fuelType || 'petrol').toLowerCase(),
+      tankName: name,
       tankCapacity: cap,
       capacity: cap,
       criticalLimit: crit,
@@ -146,26 +160,129 @@ export class TankConfigDialogComponent implements OnInit {
       minStockLevel: warn,
       active: true
     };
+  }
+
+  canDeactivateTank(tank: any): boolean {
+    if (!tank?.id) return false;
+    const sameFuel = this.tanks.filter(t => (t.fuelType || '').toLowerCase() === (tank.fuelType || '').toLowerCase());
+    const ft = (tank.fuelType || '').toLowerCase();
+    if (ft === 'petrol' || ft === 'diesel') {
+      return sameFuel.length > 1;
+    }
+    return true;
+  }
+
+  onNewFuelTypeChange(): void {
+    const fuel = (this.newTank.fuelType || '').toLowerCase();
+    const isExtra = fuel.includes('xp') || fuel.includes('power');
+    const count = this.tanks.filter(t => (t.fuelType || '').toLowerCase() === fuel).length + 1;
+    const baseLabel = fuel === 'petrol' ? 'Petrol Tank'
+      : fuel === 'diesel' ? 'Diesel Tank'
+      : fuel === 'xppetrol' ? 'XP Petrol Tank'
+      : 'Power Diesel Tank';
+    this.newTank.tankName = `${baseLabel} ${count}`;
+    this.newTank.tankCapacity = isExtra ? 10000 : 20000;
+    this.newTank.warningLimit = isExtra ? 3000 : 6000;
+    this.newTank.criticalLimit = isExtra ? 1500 : 3000;
+  }
+
+  toggleAddForm(): void {
+    this.showAddForm = !this.showAddForm;
+    if (this.showAddForm) {
+      this.onNewFuelTypeChange();
+    }
+  }
+
+  addNewTank(): void {
+    const payload = this.validateTankPayload(this.newTank);
+    if (!payload) return;
 
     this.isSaving = true;
-    this.userService.saveTankConfig(payload).subscribe(
-      (res) => {
+    this.userService.saveTankConfig(payload).subscribe({
+      next: () => {
         this.isSaving = false;
+        this.hasSavedChanges = true;
+        this.showAddForm = false;
+        this.notificationService.success(`${payload.tankName} added successfully.`);
+        this.loadConfigurations();
+      },
+      error: (err) => {
+        this.isSaving = false;
+        const msg = err?.error?.message || err?.error || 'Failed to add new tank.';
+        this.notificationService.failure(msg);
+      }
+    });
+  }
+
+  deactivateTank(tank: any): void {
+    if (!tank?.id || !this.canDeactivateTank(tank)) return;
+    this.isSaving = true;
+    this.userService.deactivateTankConfig(tank.id, this.userId).subscribe({
+      next: () => {
+        this.isSaving = false;
+        this.hasSavedChanges = true;
+        this.notificationService.success(`${tank.tankName} removed from active tanks.`);
+        this.loadConfigurations();
+      },
+      error: (err) => {
+        this.isSaving = false;
+        const msg = err?.error?.message || err?.error || 'Failed to deactivate tank.';
+        this.notificationService.failure(msg);
+      }
+    });
+  }
+
+  saveTank(tank: any): void {
+    const payload = this.validateTankPayload(tank);
+    if (!payload) return;
+
+    this.isSaving = true;
+    this.userService.saveTankConfig(payload).subscribe({
+      next: (res) => {
+        this.isSaving = false;
+        this.hasSavedChanges = true;
+        if (res?.data?.id) {
+          tank.id = res.data.id;
+        }
         this.notificationService.success(`${tank.tankName || tank.fuelType} configuration saved successfully.`);
       },
-      (err) => {
+      error: (err) => {
         this.isSaving = false;
         const msg = err?.error?.message || err?.error || 'Failed to save tank configuration.';
         this.notificationService.failure(msg);
       }
-    );
+    });
   }
 
   saveAllAndClose(): void {
-    this.dialogRef.close(true);
+    if (!this.tanks || this.tanks.length === 0) {
+      this.dialogRef.close(this.hasSavedChanges);
+      return;
+    }
+    const payloads: any[] = [];
+    for (const tank of this.tanks) {
+      const payload = this.validateTankPayload(tank);
+      if (!payload) return;
+      payloads.push(payload);
+    }
+
+    this.isSaving = true;
+    forkJoin(payloads.map(p => this.userService.saveTankConfig(p))).subscribe({
+      next: () => {
+        this.isSaving = false;
+        this.hasSavedChanges = true;
+        this.notificationService.success('All tank configurations saved.');
+        this.dialogRef.close(true);
+      },
+      error: (err) => {
+        this.isSaving = false;
+        const msg = err?.error?.message || err?.error || 'Failed to save tank configurations.';
+        this.notificationService.failure(msg);
+      }
+    });
   }
 
   close(): void {
-    this.dialogRef.close(false);
+    this.dialogRef.close(this.hasSavedChanges);
   }
 }

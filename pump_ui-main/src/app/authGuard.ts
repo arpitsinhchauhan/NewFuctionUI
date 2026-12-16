@@ -21,7 +21,7 @@ export class AuthGuard implements CanActivate {
     }
 
     // Check route path
-    const requestedPath = state.url;
+    const requestedPath = (state.url || '').split('?')[0];
 
     // if (username === 'aaa' && requestedPath === '/User') {
     //   this.router.navigate(['/dashboard']);
@@ -29,25 +29,25 @@ export class AuthGuard implements CanActivate {
     // }
 
     if (role === 'admin' || role === 'SUPER_ADMIN') {
-      const allowedAdminPaths = ['/admin/dashboard', '/User', '/Report', '/bill', '/purchasedetails', '/oilPurchasedetails', '/extraPurchasedetails', '/petroldetails', '/dieseldetails', '/XPpetrol', '/powerDiesel', '/oilsell', '/Dipp', '/extraDipp', '/Kharch', '/atm', '/Jama&Baki', '/DipTable', '/image', '/feedback', '/aboutus', '/dailyReport', '/customer', '/loader-preview'];
+      const allowedAdminPaths = ['/admin/dashboard', '/dashboard', '/company-master', '/database-management', '/settings', '/User', '/Report', '/bill', '/purchasedetails', '/oilPurchasedetails', '/extraPurchasedetails', '/petroldetails', '/dieseldetails', '/XPpetrol', '/powerDiesel', '/oilsell', '/Dipp', '/extraDipp', '/Kharch', '/atm', '/Jama&Baki', '/DipTable', '/image', '/feedback', '/aboutus', '/dailyReport', '/customer', '/loader-preview', '/day-closing'];
       if (!allowedAdminPaths.includes(requestedPath)) {
         this.router.navigate(['/User']);
         return of(false);
       }
-      return of(true);
-    }
-
-    if (role === 'user' || role === 'PUMP_MANAGER') {
-      const allowedManagerPaths = ['/manager/dashboard', '/User', '/Report', '/bill', '/purchasedetails', '/oilPurchasedetails', '/extraPurchasedetails', '/petroldetails', '/dieseldetails', '/XPpetrol', '/powerDiesel', '/oilsell', '/Dipp', '/extraDipp', '/Kharch', '/atm', '/Jama&Baki', '/DipTable', '/image', '/feedback', '/aboutus', '/dailyReport', '/customer', '/loader-preview'];
+      if (requestedPath !== '/XPpetrol' && requestedPath !== '/powerDiesel' && requestedPath !== '/extraDipp' && requestedPath !== '/extraPurchasedetails') {
+        return of(true);
+      }
+    } else if (role === 'user' || role === 'PUMP_MANAGER') {
+      const allowedManagerPaths = ['/manager/dashboard', '/dashboard', '/User', '/Report', '/bill', '/purchasedetails', '/oilPurchasedetails', '/extraPurchasedetails', '/petroldetails', '/dieseldetails', '/XPpetrol', '/powerDiesel', '/oilsell', '/Dipp', '/extraDipp', '/Kharch', '/atm', '/Jama&Baki', '/DipTable', '/image', '/feedback', '/aboutus', '/dailyReport', '/customer', '/loader-preview', '/day-closing'];
       if (!allowedManagerPaths.includes(requestedPath)) {
         this.router.navigate(['/manager/dashboard']);
         return of(false);
       }
-      return of(true);
-    }
-
-    if (role === 'EMPLOYEE') {
-      if (requestedPath !== '/employee/daily-report') {
+      if (requestedPath !== '/XPpetrol' && requestedPath !== '/powerDiesel' && requestedPath !== '/extraDipp' && requestedPath !== '/extraPurchasedetails') {
+        return of(true);
+      }
+    } else if (role === 'EMPLOYEE') {
+      if (requestedPath !== '/employee/daily-report' && requestedPath !== '/dailyReport') {
         this.router.navigate(['/employee/daily-report']);
         return of(false);
       }

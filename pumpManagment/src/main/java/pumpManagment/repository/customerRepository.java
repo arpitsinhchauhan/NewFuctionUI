@@ -41,7 +41,7 @@ public interface customerRepository extends JpaRepository<customer, Integer> {
             "INNER JOIN " +
             "jamabakireport j " +
             "ON " +
-            "c.name = j.name " +
+            "c.name = j.name AND c.user_id = j.user_id " +
             "GROUP BY " +
             "c.idcustomer, c.`date`, c.name, c.email, c.phone, j.user_id " +
             "ORDER BY " +

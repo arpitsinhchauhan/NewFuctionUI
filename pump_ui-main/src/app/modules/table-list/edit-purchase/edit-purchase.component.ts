@@ -40,12 +40,17 @@ export class EditPurchaseComponent implements OnInit {
       this.notificationService.failure("Please fill all the required fields.")
       return;
     }
-    this.use.addPurchase(this.purchaseDetails).subscribe(
-      (response) => {
-        this.notificationService.success("Purchase Details Successfully added.")
+    this.use.addPurchase(this.purchaseDetails).subscribe({
+      next: () => {
+        this.notificationService.success("Purchase Details Successfully added.");
+        this.isReload = true;
+        this.dialogRef.close({ 'isReload': this.isReload });
       },
-    );
-    this.dialogRef.close({ 'isReload': this.isReload });
+      error: (err) => {
+        console.error('Error adding purchase:', err);
+        this.notificationService.failure("Failed to add Purchase Details.");
+      }
+    });
   }
   validateForm(): boolean {
     // Check if any required field is empty
@@ -54,15 +59,13 @@ export class EditPurchaseComponent implements OnInit {
   calculateTotalPurchase(): void {
     // Convert relevant fields to numbers and add them
     const total = parseFloat(this.purchaseDetails.total);
-    const vat = parseFloat(this.purchaseDetails.vat);
-    const cess = parseFloat(this.purchaseDetails.cess);
-    const jtcpercentage = parseFloat(this.purchaseDetails.jtcpercentage);
+    const vat = parseFloat(this.purchaseDetails.vat) || 0;
+    const cess = parseFloat(this.purchaseDetails.cess) || 0;
+    const jtcpercentage = parseFloat(this.purchaseDetails.jtcpercentage) || 0;
 
-    // Ensure that all fields are numeric before calculating the sum
-    if (!isNaN(total) && !isNaN(vat) && !isNaN(cess) && !isNaN(jtcpercentage)) {
+    if (!isNaN(total)) {
       this.purchaseDetails.total_purchase = parseFloat((total + vat + cess + jtcpercentage).toFixed(2)).toString();
     } else {
-      // Handle the case where one or more fields are not numeric
       this.purchaseDetails.total_purchase = '';
     }
   }

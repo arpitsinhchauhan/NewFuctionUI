@@ -59,9 +59,15 @@ public class SpringSecurityConfiguration extends WebSecurityConfigurerAdapter {
     public void configure(HttpSecurity http) throws Exception {
         http.csrf().disable()
                 .authorizeRequests()
-                .antMatchers("/api/authenticate", /* ... other URLs ... */ "/**")
-                .permitAll()
-                .anyRequest().authenticated()
+                .antMatchers(
+                        "/portal/api/authenticate",
+                        "/portal/api/register",
+                        "/portal/api/forgotPassword/**",
+                        "/portal/api/user/logout/**",
+                        "/portal/api/close-connection"
+                ).permitAll()
+                .antMatchers("/portal/api/**", "/api/**").authenticated()
+                .anyRequest().permitAll()
                 .and()
                 .exceptionHandling().authenticationEntryPoint(jwtAuthenticationEntryPoint)
                 .and()

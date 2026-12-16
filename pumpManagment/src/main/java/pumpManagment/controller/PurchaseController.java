@@ -57,6 +57,7 @@ import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -427,6 +428,7 @@ public class PurchaseController {
         return ResponseEntity.ok(response);
     }
 
+    @Transactional
     @PutMapping("/updateUserMaster/{id}")
     public ResponseEntity<ApiResponse> updateUser(@PathVariable Long id, @RequestBody UserDTO userDTO) {
         Optional<DAOUser> userOpt = userRepository.findById(id);
@@ -1172,22 +1174,7 @@ public class PurchaseController {
         for (String id : getTargetUserIds(userId)) {
             dip.addAll(dipStockRepository.findByUserId(id));
         }
-        List<Map<String, Object>> list = addEmployeeNamesToEntities(dip);
-        for (Map<String, Object> map : list) {
-            Object userIdObj = map.get("userId");
-            if (userIdObj != null) {
-                try {
-                    Long uid = Long.valueOf(String.valueOf(userIdObj));
-                    Optional<DAOUser> uOpt = userRepository.findById(uid);
-                    if (uOpt.isPresent()) {
-                        map.put("employeeName", uOpt.get().getUsername());
-                    }
-                } catch (Exception e) {
-                    // Ignore
-                }
-            }
-        }
-        return list;
+        return addEmployeeNamesToEntities(dip);
     }
 
     @GetMapping(value = "/dipvalueMainTable")
@@ -1527,6 +1514,13 @@ public class PurchaseController {
     @PostMapping("/addJamabakiSell")
     public void receivejamabakiadd(@RequestBody List<jamabaki> expenses) {
         for (jamabaki expense : expenses) {
+            if (expense.getId() != null) {
+                Optional<jamabaki> existingOpt = JamabakiRepository.findById(expense.getId());
+                if (existingOpt.isPresent() && existingOpt.get().getUserId() != null
+                        && !existingOpt.get().getUserId().trim().isEmpty()) {
+                    expense.setUserId(existingOpt.get().getUserId());
+                }
+            }
             expense.setUserId(expense.getUserId());
             expense.setDate(expense.getDate()); // Set the date
             expense.setName(expense.getName()); // Set the notes
@@ -1614,8 +1608,8 @@ public class PurchaseController {
         parameters.put("TIME", time);
 
         // RATE
-        parameters.put("PPRATE", petrol.get(0)[4]);
-        parameters.put("DDRATE", diesel.get(0)[4]);
+        parameters.put("PPRATE", (!petrol.isEmpty() && petrol.get(0)[4] != null) ? petrol.get(0)[4] : "0");
+        parameters.put("DDRATE", (!diesel.isEmpty() && diesel.get(0)[4] != null) ? diesel.get(0)[4] : "0");
 
         // PETROL
         double totalRsSum = 0.0;
@@ -1651,14 +1645,6 @@ public class PurchaseController {
             multiList.add("PP" + (i + 1) + "TEST: " + (petrol.get(i)[5] != null ? petrol.get(i)[5] : "-"));
             multiList.add("PP" + (i + 1) + "LTR: " + (petrol.get(i)[6] != null ? petrol.get(i)[6] : "-"));
             multiList.add("PP" + (i + 1) + "TOTALRS: " + (petrol.get(i)[7] != null ? petrol.get(i)[7] : "-"));
-
-            // Add values to the sums for later calculation
-            if (petrol.get(i)[7] != null) {
-                totalRsSum += Double.parseDouble((String) petrol.get(i)[7]);
-            }
-            if (petrol.get(i)[6] != null) {
-                totalLtrSum += Double.parseDouble((String) petrol.get(i)[6]);
-            }
         }
 
         parameters.put("PTOTAL", String.valueOf(totalRsSum));
@@ -1698,14 +1684,6 @@ public class PurchaseController {
             multiListdiesel.add("DP" + (i + 1) + "TEST: " + (diesel.get(i)[5] != null ? diesel.get(i)[5] : "-"));
             multiListdiesel.add("DP" + (i + 1) + "LTR: " + (diesel.get(i)[6] != null ? diesel.get(i)[6] : "-"));
             multiListdiesel.add("DP" + (i + 1) + "TOTALRS: " + (diesel.get(i)[7] != null ? diesel.get(i)[7] : "-"));
-
-            // Accumulate sum for LTR and TOTALRS
-            if (diesel.get(i)[6] != null) {
-                dieseltotalLtrSum += Double.parseDouble((String) diesel.get(i)[6]);
-            }
-            if (diesel.get(i)[7] != null) {
-                dieseltotalRsSum += Double.parseDouble((String) diesel.get(i)[7]);
-            }
         }
         // parameters.put("DTOTALLTR", dieseltotalLtrSum);
         // parameters.put("DTOTAL", dieseltotalRsSum);
@@ -1766,8 +1744,10 @@ public class PurchaseController {
         // dataForOneDayAgodiesel.get(0).getDieselopenstock());
         List<Dailystock> dataForOneDayAgo = dailyskockRepository.findDataForOneDayAgo(date, userId);
         List<dailydieselstock> dataForOneDayAgodiesel = dailydieselstockRepository.findDataForOneDayAgo(date, userId);
-        parameters.put("PETROL_UGADTOSTOCK", String.valueOf(dataForOneDayAgo.get(0).getOpenstock()));
-        parameters.put("DIESEL_UGADTOSTOCK", String.valueOf(dataForOneDayAgodiesel.get(0).getDieselopenstock()));
+        double petrolOpenStock = (!dataForOneDayAgo.isEmpty()) ? dataForOneDayAgo.get(0).getOpenstock() : 0.0;
+        double dieselOpenStock = (!dataForOneDayAgodiesel.isEmpty()) ? dataForOneDayAgodiesel.get(0).getDieselopenstock() : 0.0;
+        parameters.put("PETROL_UGADTOSTOCK", String.valueOf(petrolOpenStock));
+        parameters.put("DIESEL_UGADTOSTOCK", String.valueOf(dieselOpenStock));
         parameters.put("P_PURCHASE_LTR",
                 (purchaseData.size() > 0 && purchaseData.get(0) != null) ? String.valueOf(purchaseData.get(0)) : "0");
         parameters.put("D_PURCHASE_LTR",
@@ -1777,15 +1757,7 @@ public class PurchaseController {
         parameters.put("DIESEL_PURCHASELTR",
                 (purchaseData.size() > 1 && purchaseData.get(1) != null) ? String.valueOf(purchaseData.get(1)) : "0");
 
-        // Object petrolPurchaseData = purchaseData.get(0); // Directly get the object
-        // Object petrolPurchaseData = !purchaseData.isEmpty() && purchaseData.get(0) !=
-        // null ? purchaseData.get(0) : 0;
-        Object petrolPurchaseData;
-        try {
-            petrolPurchaseData = (purchaseData.get(0) != null) ? purchaseData.get(0) : 0;
-        } catch (IndexOutOfBoundsException e) {
-            petrolPurchaseData = 0;
-        }
+        Object petrolPurchaseData = (purchaseData.size() > 0 && purchaseData.get(0) != null) ? purchaseData.get(0) : 0;
 
         double petrolPurchase = 0.0;
         if (petrolPurchaseData != null) {
@@ -1799,11 +1771,9 @@ public class PurchaseController {
                 petrolPurchase = ((Number) petrolPurchaseData).doubleValue();
             }
         }
-        double petrolOpenStock = dataForOneDayAgo.get(0).getOpenstock();
         double petrolSum = petrolOpenStock + petrolPurchase;
 
-        // Object dieselPurchaseData = purchaseData.get(1);
-        Object dieselPurchaseData = (purchaseData.size() > 0 && purchaseData.get(0) != null) ? purchaseData.get(1) : 0;
+        Object dieselPurchaseData = (purchaseData.size() > 1 && purchaseData.get(1) != null) ? purchaseData.get(1) : 0;
 
         double dieselPurchase = 0.0;
         if (dieselPurchaseData != null) {
@@ -1819,7 +1789,6 @@ public class PurchaseController {
                 System.out.println("Invalid type in purchaseData for diesel.");
             }
         }
-        double dieselOpenStock = dataForOneDayAgodiesel.get(0).getDieselopenstock();
         double dieselSum = dieselOpenStock + dieselPurchase;
         parameters.put("PETROL_TOTALSTOCKLTR", String.valueOf(petrolSum));
         parameters.put("DIESEL_TOTALSTOCKLTR", String.valueOf(dieselSum));
@@ -1830,8 +1799,8 @@ public class PurchaseController {
         parameters.put("PETROL_GRANDTOTAL", String.valueOf(minP));
         parameters.put("DIESEL_GRANDTOTAL", String.valueOf(minD));
         //
-        parameters.put("DIESEL_DIP", dip.get(0)[0]);
-        parameters.put("PETRO_DIP", dip.get(0)[1]);
+        parameters.put("DIESEL_DIP", (!dip.isEmpty() && dip.get(0)[0] != null) ? dip.get(0)[0] : "0");
+        parameters.put("PETRO_DIP", (!dip.isEmpty() && dip.get(0)[1] != null) ? dip.get(0)[1] : "0");
         // parameters.put("DIP_PETROL_LTR",);
         // parameters.put("DIP_DIESEL_LTR",);
         // parameters.put("PETRO_PLUS_MIN",);
@@ -1976,7 +1945,7 @@ public class PurchaseController {
                 try { requestedId = Long.valueOf(userIdStr.trim()); } catch (Exception ignored) {}
                 if (requestedId != null && !authUser.getId().equals(requestedId)) {
                     DAOUser targetUser = userRepository.findById(requestedId).orElse(null);
-                    if (targetUser != null && (targetUser.getPumpId() == null || !authUser.getPumpId().equals(targetUser.getPumpId()))) {
+                    if (targetUser != null && (targetUser.getPumpId() == null || !Objects.equals(authUser.getPumpId(), targetUser.getPumpId()))) {
                         // Block cross-pump access attempt, lock to own ID
                         userIds.add(String.valueOf(authUser.getId()));
                         return userIds;
@@ -3274,13 +3243,19 @@ public class PurchaseController {
         return queryThis(startDate, endDate, Collections.singletonList(userId));
     }
 
+    private String buildRangeAndUserFilter(List<Object> params, String startDate, String endDate, List<String> userIds) {
+        String placeholders = userIds.stream().map(id -> "?").collect(Collectors.joining(","));
+        params.add(startDate);
+        params.add(endDate);
+        params.addAll(userIds);
+        return "date BETWEEN ? AND ? AND user_id IN (" + placeholders + ")";
+    }
+
     private List<Map<String, Object>> queryThis(String startDate, String endDate, List<String> userIds) {
         if (userIds == null || userIds.isEmpty()) {
             return Collections.emptyList();
         }
-        String userIdsIn = userIds.stream()
-                .map(id -> "'" + id.replace("'", "''") + "'")
-                .collect(Collectors.joining(","));
+        List<Object> params = new ArrayList<>();
 
         String sql = "SELECT "
                 + "dates.date, "
@@ -3376,37 +3351,37 @@ public class PurchaseController {
                 + "COALESCE(pdp.powerdiesel_total_purchase, 0) AS powerdiesel_total_purchase, "
                 + "COALESCE(pdp.powerdiesel_vat, 0) AS powerdiesel_vat "
                 + "FROM "
-                + "(SELECT DISTINCT date FROM petrolsell WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "(SELECT DISTINCT date FROM petrolsell WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM dieselsell WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "SELECT DISTINCT date FROM dieselsell WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM oilsell WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "SELECT DISTINCT date FROM oilsell WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM kharch WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "SELECT DISTINCT date FROM kharch WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM purchase WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "SELECT DISTINCT date FROM purchase WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM oilpurchase WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "SELECT DISTINCT date FROM oilpurchase WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM transaction WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "SELECT DISTINCT date FROM transaction WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM jamabakireport WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "SELECT DISTINCT date FROM jamabakireport WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM xppetrol WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "SELECT DISTINCT date FROM xppetrol WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM powerdiesel WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "SELECT DISTINCT date FROM powerdiesel WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM extrapurchases WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "SELECT DISTINCT date FROM extrapurchases WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM petrolgatt WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "SELECT DISTINCT date FROM petrolgatt WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM dieselgatt WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "SELECT DISTINCT date FROM dieselgatt WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM xppetrolgatt WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "SELECT DISTINCT date FROM xppetrolgatt WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM powerdieselgatt WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "SELECT DISTINCT date FROM powerdieselgatt WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "UNION "
-                + "SELECT DISTINCT date FROM loclcredit WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ")) dates "
+                + "SELECT DISTINCT date FROM loclcredit WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + ") dates "
                 + "LEFT JOIN "
                 + "(SELECT "
                 + "date, "
@@ -3429,8 +3404,7 @@ public class PurchaseController {
                 + "MAX(rate) AS rate, "
                 + "SUM(total_sell) AS total_sell "
                 + "FROM petrolsell "
-                + "WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' "
-                + "AND user_id IN (" + userIdsIn + ") "
+                + "WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date, COALESCE(pump, '') "
                 + ") p_sub GROUP BY date) p "
                 + "ON dates.date = p.date "
@@ -3456,8 +3430,7 @@ public class PurchaseController {
                 + "MAX(rate) AS rate, "
                 + "SUM(total_sell) AS total_sell "
                 + "FROM dieselsell "
-                + "WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' "
-                + "AND user_id IN (" + userIdsIn + ") "
+                + "WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date, COALESCE(pump, '') "
                 + ") d_sub GROUP BY date) d "
                 + "ON dates.date = d.date "
@@ -3466,8 +3439,7 @@ public class PurchaseController {
                 + "date, "
                 + "SUM(price) AS oil_total_price "
                 + "FROM oilsell "
-                + "WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' "
-                + "AND user_id IN (" + userIdsIn + ") "
+                + "WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date) o "
                 + "ON dates.date = o.date "
                 + "LEFT JOIN "
@@ -3475,8 +3447,7 @@ public class PurchaseController {
                 + "date, "
                 + "SUM(price) AS Kharch_Total "
                 + "FROM kharch "
-                + "WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' "
-                + "AND user_id IN (" + userIdsIn + ") "
+                + "WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date) k "
                 + "ON dates.date = k.date "
                 + "LEFT JOIN "
@@ -3490,7 +3461,7 @@ public class PurchaseController {
                 + "SUM(jtcpercentage) AS Petrol_Jtcpercentage, "
                 + "SUM(total_purchase) AS Petrol_Total_Purchase "
                 + "FROM purchase "
-                + "WHERE type = 'petrol' AND date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "WHERE type = 'petrol' AND " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date) pp "
                 + "ON dates.date = pp.date "
                 + "LEFT JOIN "
@@ -3498,8 +3469,7 @@ public class PurchaseController {
                 + "date, "
                 + "SUM(amount) AS Amount_Total "
                 + "FROM transaction "
-                + "WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' "
-                + "AND user_id IN (" + userIdsIn + ") "
+                + "WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date) t "
                 + "ON dates.date = t.date "
                 + "LEFT JOIN "
@@ -3513,7 +3483,7 @@ public class PurchaseController {
                 + "SUM(jtcpercentage) AS Diesel_Jtcpercentage, "
                 + "SUM(total_purchase) AS Diesel_Total_Purchase "
                 + "FROM purchase "
-                + "WHERE type = 'diesel' AND date BETWEEN '" + startDate + "' AND '" + endDate + "' AND user_id IN (" + userIdsIn + ") "
+                + "WHERE type = 'diesel' AND " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date) dp "
                 + "ON dates.date = dp.date "
                 + "LEFT JOIN "
@@ -3539,8 +3509,7 @@ public class PurchaseController {
                 + "MAX(type) AS Oil_Type, "
                 + "MAX(date) AS Oil_Date "
                 + "FROM oilpurchase "
-                + "WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' "
-                + "AND user_id IN (" + userIdsIn + ") "
+                + "WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date) ol "
                 + "ON dates.date = ol.date "
                 + "LEFT JOIN ("
@@ -3554,8 +3523,7 @@ public class PurchaseController {
                 + "SUM(extra_vat) AS xppetrol_vat "
                 + "FROM extrapurchases "
                 + "WHERE extra_type = 'XP Petrol' "
-                + "AND user_id IN (" + userIdsIn + ") "
-                + "AND date BETWEEN '" + startDate + "' AND '" + endDate + "' "
+                + "AND " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date"
                 + ") xpp ON dates.date = xpp.date "
                 + "LEFT JOIN ("
@@ -3569,8 +3537,7 @@ public class PurchaseController {
                 + "SUM(extra_vat) AS powerdiesel_vat "
                 + "FROM extrapurchases "
                 + "WHERE extra_type = 'Power Diesel' "
-                + "AND user_id IN (" + userIdsIn + ") "
-                + "AND date BETWEEN '" + startDate + "' AND '" + endDate + "' "
+                + "AND " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date"
                 + ") pdp ON dates.date = pdp.date "
                 + "LEFT JOIN "
@@ -3579,8 +3546,7 @@ public class PurchaseController {
                 + "SUM(jama) AS Jama_Total, "
                 + "SUM(baki) AS Baki_Total "
                 + "FROM jamabakireport "
-                + "WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' "
-                + "AND user_id IN (" + userIdsIn + ") "
+                + "WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date) j "
                 + "ON dates.date = j.date "
                 + "LEFT JOIN (SELECT date, "
@@ -3603,8 +3569,7 @@ public class PurchaseController {
                 + "MAX(rate) AS rate, "
                 + "SUM(total_sell) AS total_sell "
                 + "FROM xppetrol "
-                + "WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' "
-                + "AND user_id IN (" + userIdsIn + ") "
+                + "WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date, COALESCE(pump, '') "
                 + ") xp_sub GROUP BY date) xp ON dates.date = xp.date "
                 + "LEFT JOIN (SELECT date, "
@@ -3627,8 +3592,7 @@ public class PurchaseController {
                 + "MAX(rate) AS rate, "
                 + "SUM(total_sell) AS total_sell "
                 + "FROM powerdiesel "
-                + "WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' "
-                + "AND user_id IN (" + userIdsIn + ") "
+                + "WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date, COALESCE(pump, '') "
                 + ") pd_sub GROUP BY date) pd ON dates.date = pd.date "
                 + "LEFT JOIN "
@@ -3636,8 +3600,7 @@ public class PurchaseController {
                 + "date, "
                 + "SUM(petrolgatt) AS petrolgatt_Total "
                 + "FROM petrolgatt "
-                + "WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' "
-                + "AND user_id IN (" + userIdsIn + ") "
+                + "WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date) pg "
                 + "ON dates.date = pg.date "
                 + "LEFT JOIN "
@@ -3645,8 +3608,7 @@ public class PurchaseController {
                 + "date, "
                 + "SUM(dieselgatt) AS dieselgatt_Total "
                 + "FROM dieselgatt "
-                + "WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' "
-                + "AND user_id IN (" + userIdsIn + ") "
+                + "WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date) dg "
                 + "ON dates.date = dg.date "
                 + "LEFT JOIN "
@@ -3654,8 +3616,7 @@ public class PurchaseController {
                 + "date, "
                 + "SUM(xppetrolgatt) AS xppetrolgatt_Total "
                 + "FROM xppetrolgatt "
-                + "WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' "
-                + "AND user_id IN (" + userIdsIn + ") "
+                + "WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date) xpg "
                 + "ON dates.date = xpg.date "
                 + "LEFT JOIN "
@@ -3663,22 +3624,20 @@ public class PurchaseController {
                 + "date, "
                 + "SUM(power_dieselgatt) AS power_dieselgatt_Total "
                 + "FROM powerdieselgatt "
-                + "WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' "
-                + "AND user_id IN (" + userIdsIn + ") "
+                + "WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date) pdg "
                 + "ON dates.date = pdg.date "
                 + "LEFT JOIN (SELECT "
                 + "date, "
                 + "SUM(balance) AS locl_balance_Total "
                 + "FROM loclcredit "
-                + "WHERE date BETWEEN '" + startDate + "' AND '" + endDate + "' "
-                + "AND user_id IN (" + userIdsIn + ") "
+                + "WHERE " + buildRangeAndUserFilter(params, startDate, endDate, userIds) + " "
                 + "GROUP BY date) loc "
                 + "ON dates.date = loc.date "
                 + "ORDER BY "
                 + "dates.date ASC;";
 
-        return jdbcTemplate.queryForList(sql);
+        return jdbcTemplate.queryForList(sql, params.toArray());
     }
 
     // private List<Map<String, Object>> queryThis(String startDate, String endDate,
@@ -4260,6 +4219,7 @@ public class PurchaseController {
         }
     }
 
+    @Transactional
     @PostMapping("/saveFuelReport")
     public ResponseEntity<ApiResponse> saveFuelData(@RequestBody Map<String, Object> payload) {
         List<Map<String, Object>> petrolData = (List<Map<String, Object>>) payload.get("petrolInputData");
@@ -4271,7 +4231,10 @@ public class PurchaseController {
         }
 
         try {
-            boolean isOverrideAllowed = payload.get("overrideReason") != null && !String.valueOf(payload.get("overrideReason")).trim().isEmpty();
+            DAOUser authUser = getAuthenticatedUser();
+            boolean isEmployeeCaller = authUser != null && "EMPLOYEE".equalsIgnoreCase(authUser.getRole());
+            boolean isOverrideAllowed = !isEmployeeCaller && payload.get("overrideReason") != null
+                    && !String.valueOf(payload.get("overrideReason")).trim().isEmpty();
 
             // Check Day Closing status
             String targetDate = (petrolData != null && !petrolData.isEmpty()) ? (String) petrolData.get(0).get("date") :
@@ -4297,6 +4260,7 @@ public class PurchaseController {
             }
 
             // 🚀 **Save or Update Petrol Data**
+            Map<String, String> opNameCache = new HashMap<>();
             if (petrolData != null && !petrolData.isEmpty()) {
                 List<PetrolSell> petrolEntities = petrolData.stream()
                         .map(data -> {
@@ -4304,9 +4268,10 @@ public class PurchaseController {
                             String userId = (String) data.get("user_id");
                             String pump = (String) data.get("pump");
                             String shift = data.get("shift") != null ? String.valueOf(data.get("shift")) : "Morning";
-                            String employeeName = data.get("employee_name") != null
+                            String rawEmpName = data.get("employee_name") != null
                                      ? String.valueOf(data.get("employee_name"))
                                      : "";
+                            String employeeName = resolveOperatorName(rawEmpName, userId, opNameCache);
 
                             Optional<PetrolSell> existingPetrol = Optional.empty();
                             if (data.get("id") != null) {
@@ -4377,9 +4342,10 @@ public class PurchaseController {
                             String userId = (String) data.get("user_id");
                             String pump = (String) data.get("pump");
                             String shift = data.get("shift") != null ? String.valueOf(data.get("shift")) : "Morning";
-                            String employeeName = data.get("employee_name") != null
+                            String rawEmpName = data.get("employee_name") != null
                                      ? String.valueOf(data.get("employee_name"))
                                      : "";
+                            String employeeName = resolveOperatorName(rawEmpName, userId, opNameCache);
 
                             Optional<Dieselsell> existingDiesel = Optional.empty();
                             if (data.get("id") != null) {
@@ -4452,6 +4418,7 @@ public class PurchaseController {
         }
     }
 
+    @Transactional
     @PostMapping("/saveXPPowerReport")
     public ResponseEntity<ApiResponse> saveXPPowerData(@RequestBody Map<String, Object> payload) {
         List<Map<String, Object>> xpPetrol = (List<Map<String, Object>>) payload.get("XppetrolInputData");
@@ -4463,7 +4430,10 @@ public class PurchaseController {
         }
 
         try {
-            boolean isOverrideAllowed = payload.get("overrideReason") != null && !String.valueOf(payload.get("overrideReason")).trim().isEmpty();
+            DAOUser authUser = getAuthenticatedUser();
+            boolean isEmployeeCaller = authUser != null && "EMPLOYEE".equalsIgnoreCase(authUser.getRole());
+            boolean isOverrideAllowed = !isEmployeeCaller && payload.get("overrideReason") != null
+                    && !String.valueOf(payload.get("overrideReason")).trim().isEmpty();
 
             // Check Day Closing status
             String targetDate = (xpPetrol != null && !xpPetrol.isEmpty()) ? (String) xpPetrol.get(0).get("date") :
@@ -4488,6 +4458,7 @@ public class PurchaseController {
                 }
             }
 
+            Map<String, String> opNameCache = new HashMap<>();
             if (xpPetrol != null && !xpPetrol.isEmpty()) {
                 List<xpPetrol> xppetrolEntities = xpPetrol.stream()
                         .map(data -> {
@@ -4495,9 +4466,10 @@ public class PurchaseController {
                             String userId = (String) data.get("user_id");
                             String pump = (String) data.get("pump");
                             String shift = data.get("shift") != null ? String.valueOf(data.get("shift")) : "Morning";
-                            String employeeName = data.get("employee_name") != null
+                            String rawEmpName = data.get("employee_name") != null
                                      ? String.valueOf(data.get("employee_name"))
                                      : "";
+                            String employeeName = resolveOperatorName(rawEmpName, userId, opNameCache);
 
                             Optional<xpPetrol> existingPetrol = Optional.empty();
                             if (data.get("id") != null) {
@@ -4795,7 +4767,19 @@ public class PurchaseController {
     @PostMapping("/moneyDetails")
     public ResponseEntity<ApiResponse> saveOrUpdateMoneyDetails(@RequestBody MoneyDetailsDto dto) {
         try {
-            moneyDetails moneyDetails = MoneyDetailsRepository.findByDate(dto.getDate()).orElse(new moneyDetails());
+            moneyDetails moneyDetails = null;
+            if (dto.getUserId() != null && !dto.getUserId().trim().isEmpty()) {
+                List<moneyDetails> userList = MoneyDetailsRepository.findByDateAndUserId(dto.getDate(), dto.getUserId());
+                if (userList != null && !userList.isEmpty()) {
+                    moneyDetails = userList.get(0);
+                }
+            } else {
+                moneyDetails = MoneyDetailsRepository.findByDate(dto.getDate()).orElse(null);
+            }
+            if (moneyDetails == null) {
+                moneyDetails = new moneyDetails();
+            }
+            boolean isNew = (moneyDetails.getId() == null);
             moneyDetails.setNote(dto.getNote());
             moneyDetails.setUserId(dto.getUserId());
             moneyDetails.setDate(dto.getDate());
@@ -4841,7 +4825,7 @@ public class PurchaseController {
             }
 
             MoneyDetailsRepository.save(moneyDetails);
-            String message = moneyDetails.getId() == null ? "Data added successfully" : "Data updated successfully";
+            String message = isNew ? "Data added successfully" : "Data updated successfully";
             return ResponseEntity.ok(new ApiResponse("✅ " + message));
         } catch (Exception e) {
             return ResponseEntity.ok(new ApiResponse("❌ Error saving data: " + e.getMessage()));
@@ -5010,6 +4994,21 @@ public class PurchaseController {
         }
     }
 
+    private Double queryFallbackStock(String tableName, String colName, String date, List<String> targetUserIds) {
+        if (targetUserIds == null || targetUserIds.isEmpty()) {
+            return null;
+        }
+        String placeholders = targetUserIds.stream().map(id -> "?").collect(Collectors.joining(","));
+        List<Object> params = new ArrayList<>(targetUserIds);
+        params.add(date);
+        List<Double> fallback = jdbcTemplate.query(
+                "SELECT " + colName + " FROM " + tableName + " WHERE user_id IN (" + placeholders + ") AND date <= ? ORDER BY date DESC LIMIT 1",
+                params.toArray(),
+                (rs, rowNum) -> rs.getDouble(colName)
+        );
+        return (fallback != null && !fallback.isEmpty()) ? fallback.get(0) : null;
+    }
+
     @GetMapping(value = "/petrolStock")
     public Map<String, Object> getPetrolStock(@RequestParam String date, @RequestParam String userId) {
         List<Double> openstockList = dailyskockRepository.findOpenstockByDateAndUserId(date, userId);
@@ -5018,17 +5017,7 @@ public class PurchaseController {
         Double petrol = (openstockList != null && !openstockList.isEmpty()) ? openstockList.get(0) : null;
         if (petrol == null) {
             try {
-                List<String> targetUserIds = getTargetUserIds(userId);
-                if (!targetUserIds.isEmpty()) {
-                    String inSql = targetUserIds.stream().map(id -> "'" + id + "'").collect(Collectors.joining(","));
-                    List<Double> fallback = jdbcTemplate.query(
-                        "SELECT openstock FROM dailystock WHERE user_id IN (" + inSql + ") AND date <= '" + date + "' ORDER BY date DESC LIMIT 1",
-                        (rs, rowNum) -> rs.getDouble("openstock")
-                    );
-                    if (fallback != null && !fallback.isEmpty()) {
-                        petrol = fallback.get(0);
-                    }
-                }
+                petrol = queryFallbackStock("dailystock", "openstock", date, getTargetUserIds(userId));
             } catch (Exception ignored) {}
         }
 
@@ -5044,17 +5033,7 @@ public class PurchaseController {
         Double diesel = (openstockList != null && !openstockList.isEmpty()) ? openstockList.get(0) : null;
         if (diesel == null) {
             try {
-                List<String> targetUserIds = getTargetUserIds(userId);
-                if (!targetUserIds.isEmpty()) {
-                    String inSql = targetUserIds.stream().map(id -> "'" + id + "'").collect(Collectors.joining(","));
-                    List<Double> fallback = jdbcTemplate.query(
-                        "SELECT dieselopenstock FROM dailydieselstock WHERE user_id IN (" + inSql + ") AND date <= '" + date + "' ORDER BY date DESC LIMIT 1",
-                        (rs, rowNum) -> rs.getDouble("dieselopenstock")
-                    );
-                    if (fallback != null && !fallback.isEmpty()) {
-                        diesel = fallback.get(0);
-                    }
-                }
+                diesel = queryFallbackStock("dailydieselstock", "dieselopenstock", date, getTargetUserIds(userId));
             } catch (Exception ignored) {}
         }
 
@@ -5070,17 +5049,7 @@ public class PurchaseController {
         Double Xppetrol = (XPopenstockList != null && !XPopenstockList.isEmpty()) ? XPopenstockList.get(0) : null;
         if (Xppetrol == null) {
             try {
-                List<String> targetUserIds = getTargetUserIds(userId);
-                if (!targetUserIds.isEmpty()) {
-                    String inSql = targetUserIds.stream().map(id -> "'" + id + "'").collect(Collectors.joining(","));
-                    List<Double> fallback = jdbcTemplate.query(
-                        "SELECT xp_ugadto_stock FROM xpdailystock WHERE user_id IN (" + inSql + ") AND date <= '" + date + "' ORDER BY date DESC LIMIT 1",
-                        (rs, rowNum) -> rs.getDouble("xp_ugadto_stock")
-                    );
-                    if (fallback != null && !fallback.isEmpty()) {
-                        Xppetrol = fallback.get(0);
-                    }
-                }
+                Xppetrol = queryFallbackStock("xpdailystock", "xp_ugadto_stock", date, getTargetUserIds(userId));
             } catch (Exception ignored) {}
         }
 
@@ -5096,17 +5065,7 @@ public class PurchaseController {
         Double powerdiesel = (poweropenstockList != null && !poweropenstockList.isEmpty()) ? poweropenstockList.get(0) : null;
         if (powerdiesel == null) {
             try {
-                List<String> targetUserIds = getTargetUserIds(userId);
-                if (!targetUserIds.isEmpty()) {
-                    String inSql = targetUserIds.stream().map(id -> "'" + id + "'").collect(Collectors.joining(","));
-                    List<Double> fallback = jdbcTemplate.query(
-                        "SELECT power_ugadto_stock FROM powerdieseldailystock WHERE user_id IN (" + inSql + ") AND date <= '" + date + "' ORDER BY date DESC LIMIT 1",
-                        (rs, rowNum) -> rs.getDouble("power_ugadto_stock")
-                    );
-                    if (fallback != null && !fallback.isEmpty()) {
-                        powerdiesel = fallback.get(0);
-                    }
-                }
+                powerdiesel = queryFallbackStock("powerdieseldailystock", "power_ugadto_stock", date, getTargetUserIds(userId));
             } catch (Exception ignored) {}
         }
 
@@ -5124,7 +5083,7 @@ public class PurchaseController {
             if (existingStockOpt.isPresent()) {
                 // Update existing record
                 xpdailystock existingStock = existingStockOpt.get();
-                existingStock.setXp_ugadto_stock(existingStock.getXp_ugadto_stock());
+                existingStock.setXp_ugadto_stock(xpdailystock.getXp_ugadto_stock());
                 // Update other fields as necessary
                 xpdailystock updatedStock = xpdailystockRepository.save(existingStock);
                 return ResponseEntity.ok(new ApiResponse(true, "Stock updated successfully", updatedStock));
@@ -5683,6 +5642,34 @@ public class PurchaseController {
         return ResponseEntity.ok(new ApiResponse("Shift unlocked/reopened successfully."));
     }
 
+    private String resolveOperatorName(String employeeName, String userId, Map<String, String> userNameCache) {
+        if (employeeName != null && !employeeName.trim().isEmpty()
+                && !"Operator".equalsIgnoreCase(employeeName.trim())) {
+            return employeeName.trim();
+        }
+        if (userId != null && !userId.trim().isEmpty()) {
+            String key = userId.trim();
+            if (userNameCache.containsKey(key)) {
+                return userNameCache.get(key);
+            }
+            String resolved = null;
+            try {
+                DAOUser u = userRepository.findById(Long.valueOf(key)).orElse(null);
+                if (u != null) {
+                    String full = ((u.getFirstName() != null ? u.getFirstName() : "") + " "
+                            + (u.getLastName() != null ? u.getLastName() : "")).trim();
+                    resolved = !full.isEmpty() ? full : u.getUsername();
+                }
+            } catch (Exception ignored) {}
+            if (resolved == null || resolved.trim().isEmpty()) {
+                resolved = "Operator";
+            }
+            userNameCache.put(key, resolved);
+            return resolved;
+        }
+        return "Operator";
+    }
+
     @GetMapping("/shift/shiftSalesReport")
     public ResponseEntity<Map<String, Object>> getShiftSalesReport(
             @RequestParam String date,
@@ -5690,87 +5677,100 @@ public class PurchaseController {
             @RequestParam(required = false, defaultValue = "ALL") String shift) {
         Map<String, Object> response = new HashMap<>();
         List<Map<String, Object>> shiftRecords = new ArrayList<>();
+        Map<String, String> userNameCache = new HashMap<>();
 
         List<String> targetUserIds = getTargetUserIds(userId);
 
         for (String id : targetUserIds) {
-            List<PetrolSell> pList = petrolSellRepository.findByDateAndUserId(date, id);
-            for (PetrolSell p : pList) {
-                if ("ALL".equalsIgnoreCase(shift) || shift.equalsIgnoreCase(p.getShift())) {
-                    Map<String, Object> item = new HashMap<>();
-                    item.put("fuelType", "Petrol");
-                    item.put("pump", p.getPump());
-                    item.put("shift", p.getShift() != null ? p.getShift() : "Morning");
-                    item.put("operator", p.getEmployeeName() != null ? p.getEmployeeName() : "Operator");
-                    item.put("openMeter", p.getOpen_meter());
-                    item.put("closeMeter", p.getClose_meter());
-                    item.put("testing", p.getTesting());
-                    item.put("meterSale", p.getTotal());
-                    item.put("netSale", p.getPetrol_ltr());
-                    item.put("rate", p.getRate());
-                    item.put("amount", p.getTotal_sell());
-                    item.put("status", p.getShiftStatus() != null ? p.getShiftStatus() : "OPEN");
-                    shiftRecords.add(item);
+            List<PetrolSell> pList = petrolSellRepository != null ? petrolSellRepository.findByDateAndUserId(date, id) : Collections.emptyList();
+            if (pList != null) {
+                for (PetrolSell p : pList) {
+                    if ("ALL".equalsIgnoreCase(shift) || shift.equalsIgnoreCase(p.getShift())) {
+                        double[] m = computeRowSalesMetrics(p.getOpen_meter(), p.getClose_meter(), p.getTesting(), p.getTotal(), p.getPetrol_ltr());
+                        Map<String, Object> item = new HashMap<>();
+                        item.put("fuelType", "Petrol");
+                        item.put("pump", p.getPump());
+                        item.put("shift", p.getShift() != null ? p.getShift() : "Morning");
+                        item.put("operator", resolveOperatorName(p.getEmployeeName(), p.getUserId(), userNameCache));
+                        item.put("openMeter", p.getOpen_meter());
+                        item.put("closeMeter", p.getClose_meter());
+                        item.put("testing", p.getTesting());
+                        item.put("meterSale", roundTwoDecimals(m[0]));
+                        item.put("netSale", roundTwoDecimals(m[2]));
+                        item.put("rate", p.getRate());
+                        item.put("amount", p.getTotal_sell());
+                        item.put("status", p.getShiftStatus() != null ? p.getShiftStatus() : "OPEN");
+                        shiftRecords.add(item);
+                    }
                 }
             }
 
-            List<Dieselsell> dList = dieselSellRepository.findByDateAndUserId(date, id);
-            for (Dieselsell d : dList) {
-                if ("ALL".equalsIgnoreCase(shift) || shift.equalsIgnoreCase(d.getShift())) {
-                    Map<String, Object> item = new HashMap<>();
-                    item.put("fuelType", "Diesel");
-                    item.put("pump", d.getPump());
-                    item.put("shift", d.getShift() != null ? d.getShift() : "Morning");
-                    item.put("operator", d.getEmployeeName() != null ? d.getEmployeeName() : "Operator");
-                    item.put("openMeter", d.getOpen_meter());
-                    item.put("closeMeter", d.getClose_meter());
-                    item.put("testing", d.getTesting());
-                    item.put("meterSale", d.getTotal());
-                    item.put("netSale", d.getDiesel_ltr());
-                    item.put("rate", d.getRate());
-                    item.put("amount", d.getTotal_sell());
-                    item.put("status", d.getShiftStatus() != null ? d.getShiftStatus() : "OPEN");
-                    shiftRecords.add(item);
+            List<Dieselsell> dList = dieselSellRepository != null ? dieselSellRepository.findByDateAndUserId(date, id) : Collections.emptyList();
+            if (dList != null) {
+                for (Dieselsell d : dList) {
+                    if ("ALL".equalsIgnoreCase(shift) || shift.equalsIgnoreCase(d.getShift())) {
+                        double[] m = computeRowSalesMetrics(d.getOpen_meter(), d.getClose_meter(), d.getTesting(), d.getTotal(), d.getDiesel_ltr());
+                        Map<String, Object> item = new HashMap<>();
+                        item.put("fuelType", "Diesel");
+                        item.put("pump", d.getPump());
+                        item.put("shift", d.getShift() != null ? d.getShift() : "Morning");
+                        item.put("operator", resolveOperatorName(d.getEmployeeName(), d.getUserId(), userNameCache));
+                        item.put("openMeter", d.getOpen_meter());
+                        item.put("closeMeter", d.getClose_meter());
+                        item.put("testing", d.getTesting());
+                        item.put("meterSale", roundTwoDecimals(m[0]));
+                        item.put("netSale", roundTwoDecimals(m[2]));
+                        item.put("rate", d.getRate());
+                        item.put("amount", d.getTotal_sell());
+                        item.put("status", d.getShiftStatus() != null ? d.getShiftStatus() : "OPEN");
+                        shiftRecords.add(item);
+                    }
                 }
             }
 
-            List<xpPetrol> xpList = xpPetorlRepository.findByDateAndUserId(date, id);
-            for (xpPetrol xp : xpList) {
-                if ("ALL".equalsIgnoreCase(shift) || shift.equalsIgnoreCase(xp.getShift())) {
-                    Map<String, Object> item = new HashMap<>();
-                    item.put("fuelType", "XP Petrol");
-                    item.put("pump", xp.getPump());
-                    item.put("shift", xp.getShift() != null ? xp.getShift() : "Morning");
-                    item.put("operator", xp.getEmployeeName() != null ? xp.getEmployeeName() : "Operator");
-                    item.put("openMeter", xp.getOpen_meter());
-                    item.put("closeMeter", xp.getClose_meter());
-                    item.put("testing", xp.getTesting());
-                    item.put("meterSale", xp.getTotal());
-                    item.put("netSale", xp.getXppetrol_ltr());
-                    item.put("rate", xp.getRate());
-                    item.put("amount", xp.getTotal_sell());
-                    item.put("status", xp.getShiftStatus() != null ? xp.getShiftStatus() : "OPEN");
-                    shiftRecords.add(item);
+            List<xpPetrol> xpList = xpPetorlRepository != null ? xpPetorlRepository.findByDateAndUserId(date, id) : Collections.emptyList();
+            if (xpList != null) {
+                for (xpPetrol xp : xpList) {
+                    if ("ALL".equalsIgnoreCase(shift) || shift.equalsIgnoreCase(xp.getShift())) {
+                        double[] m = computeRowSalesMetrics(xp.getOpen_meter(), xp.getClose_meter(), xp.getTesting(), xp.getTotal(), xp.getXppetrol_ltr());
+                        Map<String, Object> item = new HashMap<>();
+                        item.put("fuelType", "XP Petrol");
+                        item.put("pump", xp.getPump());
+                        item.put("shift", xp.getShift() != null ? xp.getShift() : "Morning");
+                        item.put("operator", resolveOperatorName(xp.getEmployeeName(), xp.getUserId(), userNameCache));
+                        item.put("openMeter", xp.getOpen_meter());
+                        item.put("closeMeter", xp.getClose_meter());
+                        item.put("testing", xp.getTesting());
+                        item.put("meterSale", roundTwoDecimals(m[0]));
+                        item.put("netSale", roundTwoDecimals(m[2]));
+                        item.put("rate", xp.getRate());
+                        item.put("amount", xp.getTotal_sell());
+                        item.put("status", xp.getShiftStatus() != null ? xp.getShiftStatus() : "OPEN");
+                        shiftRecords.add(item);
+                    }
                 }
             }
 
-            List<powerDiesel> pdList = powerDieselRepository.findByDateAndUserId(date, id);
-            for (powerDiesel pd : pdList) {
-                if ("ALL".equalsIgnoreCase(shift) || shift.equalsIgnoreCase(pd.getShift())) {
-                    Map<String, Object> item = new HashMap<>();
-                    item.put("fuelType", "Power Diesel");
-                    item.put("pump", pd.getPump());
-                    item.put("shift", pd.getShift() != null ? pd.getShift() : "Morning");
-                    item.put("operator", pd.getEmployeeName() != null ? pd.getEmployeeName() : "Operator");
-                    item.put("openMeter", pd.getOpen_meter());
-                    item.put("closeMeter", pd.getClose_meter());
-                    item.put("testing", pd.getTesting());
-                    item.put("meterSale", pd.getTotal());
-                    item.put("netSale", pd.getPowerdiesel_ltr());
-                    item.put("rate", pd.getRate());
-                    item.put("amount", pd.getTotal_sell());
-                    item.put("status", pd.getShiftStatus() != null ? pd.getShiftStatus() : "OPEN");
-                    shiftRecords.add(item);
+            List<powerDiesel> pdList = powerDieselRepository != null ? powerDieselRepository.findByDateAndUserId(date, id) : Collections.emptyList();
+            if (pdList != null) {
+                for (powerDiesel pd : pdList) {
+                    if ("ALL".equalsIgnoreCase(shift) || shift.equalsIgnoreCase(pd.getShift())) {
+                        double[] m = computeRowSalesMetrics(pd.getOpen_meter(), pd.getClose_meter(), pd.getTesting(), pd.getTotal(), pd.getPowerdiesel_ltr());
+                        Map<String, Object> item = new HashMap<>();
+                        item.put("fuelType", "Power Diesel");
+                        item.put("pump", pd.getPump());
+                        item.put("shift", pd.getShift() != null ? pd.getShift() : "Morning");
+                        item.put("operator", resolveOperatorName(pd.getEmployeeName(), pd.getUserId(), userNameCache));
+                        item.put("openMeter", pd.getOpen_meter());
+                        item.put("closeMeter", pd.getClose_meter());
+                        item.put("testing", pd.getTesting());
+                        item.put("meterSale", roundTwoDecimals(m[0]));
+                        item.put("netSale", roundTwoDecimals(m[2]));
+                        item.put("rate", pd.getRate());
+                        item.put("amount", pd.getTotal_sell());
+                        item.put("status", pd.getShiftStatus() != null ? pd.getShiftStatus() : "OPEN");
+                        shiftRecords.add(item);
+                    }
                 }
             }
         }
@@ -6072,11 +6072,21 @@ public class PurchaseController {
 
         DAOUser authUser = getAuthenticatedUser();
         Long pumpId = resolveEffectivePumpId(authUser != null ? authUser : manager, effUserId);
+        final Long safePumpId = pumpId != null ? pumpId : 1L;
 
-        boolean hasPetrol = manager != null && isNozzleConfigured(manager.getPetrol_nozzle());
-        boolean hasDiesel = manager != null && isNozzleConfigured(manager.getDiesel_nozzle());
-        boolean hasXpPetrol = manager != null && isNozzleConfigured(manager.getXp_petrol_nozzle());
-        boolean hasPowerDiesel = manager != null && isNozzleConfigured(manager.getPowe_diesel_nozzle());
+        List<TankConfiguration> activeConfigs = tankConfigurationRepository.findByPumpIdAndActiveTrue(safePumpId);
+        if (activeConfigs == null) {
+            activeConfigs = Collections.emptyList();
+        }
+
+        boolean hasPetrol = (manager != null && isNozzleConfigured(manager.getPetrol_nozzle()))
+                || activeConfigs.stream().anyMatch(c -> "petrol".equalsIgnoreCase(c.getFuelType()));
+        boolean hasDiesel = (manager != null && isNozzleConfigured(manager.getDiesel_nozzle()))
+                || activeConfigs.stream().anyMatch(c -> "diesel".equalsIgnoreCase(c.getFuelType()));
+        boolean hasXpPetrol = (manager != null && isNozzleConfigured(manager.getXp_petrol_nozzle()))
+                || activeConfigs.stream().anyMatch(c -> "xppetrol".equalsIgnoreCase(c.getFuelType()));
+        boolean hasPowerDiesel = (manager != null && isNozzleConfigured(manager.getPowe_diesel_nozzle()))
+                || activeConfigs.stream().anyMatch(c -> "powerdiesel".equalsIgnoreCase(c.getFuelType()));
 
         // Default to Petrol & Diesel if no nozzle data found
         if (!hasPetrol && !hasDiesel && !hasXpPetrol && !hasPowerDiesel) {
@@ -6084,27 +6094,122 @@ public class PurchaseController {
             hasDiesel = true;
         }
 
-        // 1. Regular Petrol
         if (hasPetrol) {
-            result.add(buildTankStockDTO("petrol", "Petrol", "Petrol Tank", date, effUserId, targetUserIds, pumpId));
+            addFuelTanksToResult(result, "petrol", "Petrol", "Petrol Tank", date, effUserId, targetUserIds, safePumpId, activeConfigs);
         }
-
-        // 2. Diesel
         if (hasDiesel) {
-            result.add(buildTankStockDTO("diesel", "Diesel", "Diesel Tank", date, effUserId, targetUserIds, pumpId));
+            addFuelTanksToResult(result, "diesel", "Diesel", "Diesel Tank", date, effUserId, targetUserIds, safePumpId, activeConfigs);
         }
-
-        // 3. XP Petrol (Only if configured)
         if (hasXpPetrol) {
-            result.add(buildTankStockDTO("xppetrol", "XP Petrol", "XP Petrol Tank", date, effUserId, targetUserIds, pumpId));
+            addFuelTanksToResult(result, "xppetrol", "XP Petrol", "XP Petrol Tank", date, effUserId, targetUserIds, safePumpId, activeConfigs);
         }
-
-        // 4. Power Diesel (Only if configured)
         if (hasPowerDiesel) {
-            result.add(buildTankStockDTO("powerdiesel", "Power Diesel", "Power Diesel Tank", date, effUserId, targetUserIds, pumpId));
+            addFuelTanksToResult(result, "powerdiesel", "Power Diesel", "Power Diesel Tank", date, effUserId, targetUserIds, safePumpId, activeConfigs);
         }
 
         return ResponseEntity.ok(result);
+    }
+
+    private void addFuelTanksToResult(
+            List<TankStockDTO> result,
+            String fuelType,
+            String label,
+            String defaultTankName,
+            String date,
+            String effUserId,
+            List<String> targetUserIds,
+            Long pumpId,
+            List<TankConfiguration> activeConfigs) {
+
+        List<TankConfiguration> fuelConfigs = activeConfigs.stream()
+                .filter(c -> c != null && fuelType.equalsIgnoreCase(c.getFuelType()) && c.isActive())
+                .collect(Collectors.toList());
+
+        if (fuelConfigs.size() <= 1) {
+            TankStockDTO singleDto = buildTankStockDTO(fuelType, label, defaultTankName, date, effUserId, targetUserIds, pumpId);
+            if (fuelConfigs.size() == 1) {
+                TankConfiguration cfg = fuelConfigs.get(0);
+                singleDto.setTankId(cfg.getId());
+                if (cfg.getTankName() != null && !cfg.getTankName().trim().isEmpty()) {
+                    singleDto.setTankName(cfg.getTankName().trim());
+                }
+                applyTankConfigAndStatus(singleDto, cfg);
+            }
+            result.add(singleDto);
+            return;
+        }
+
+        TankStockDTO fuelTotal = buildTankStockDTO(fuelType, label, defaultTankName, date, effUserId, targetUserIds, pumpId);
+        double totalCapacity = fuelConfigs.stream()
+                .mapToDouble(c -> (c.getTankCapacity() != null && c.getTankCapacity() > 0) ? c.getTankCapacity() : 20000.0)
+                .sum();
+        if (totalCapacity <= 0) {
+            totalCapacity = fuelConfigs.size() * 20000.0;
+        }
+
+        double remOpening = fuelTotal.getOpeningStock();
+        double remPurchase = fuelTotal.getPurchaseQuantity();
+        double remGrossSales = fuelTotal.getSalesQuantity();
+        double remTesting = fuelTotal.getTestingQuantity();
+        double remNetSales = fuelTotal.getNetSalesQuantity();
+        double remGatt = fuelTotal.getGatt();
+        double remCurrent = fuelTotal.getCurrentStock();
+
+        for (int i = 0; i < fuelConfigs.size(); i++) {
+            TankConfiguration cfg = fuelConfigs.get(i);
+            boolean isLast = (i == fuelConfigs.size() - 1);
+            double cap = (cfg.getTankCapacity() != null && cfg.getTankCapacity() > 0) ? cfg.getTankCapacity() : 20000.0;
+            double ratio = cap / totalCapacity;
+
+            TankStockDTO tankDto = new TankStockDTO();
+            tankDto.setTankId(cfg.getId());
+            tankDto.setFuelType(fuelType);
+            tankDto.setLabel(label);
+            tankDto.setTankName((cfg.getTankName() != null && !cfg.getTankName().trim().isEmpty())
+                    ? cfg.getTankName().trim()
+                    : defaultTankName + " " + (i + 1));
+
+            double tOpen = isLast ? roundTwoDecimals(remOpening) : roundTwoDecimals(fuelTotal.getOpeningStock() * ratio);
+            double tPurch = isLast ? roundTwoDecimals(remPurchase) : roundTwoDecimals(fuelTotal.getPurchaseQuantity() * ratio);
+            double tGross = isLast ? roundTwoDecimals(remGrossSales) : roundTwoDecimals(fuelTotal.getSalesQuantity() * ratio);
+            double tTest = isLast ? roundTwoDecimals(remTesting) : roundTwoDecimals(fuelTotal.getTestingQuantity() * ratio);
+            double tNet = isLast ? roundTwoDecimals(remNetSales) : roundTwoDecimals(fuelTotal.getNetSalesQuantity() * ratio);
+            double tGatt = isLast ? roundTwoDecimals(remGatt) : roundTwoDecimals(fuelTotal.getGatt() * ratio);
+            double tCurrent = isLast ? roundTwoDecimals(remCurrent) : roundTwoDecimals(fuelTotal.getCurrentStock() * ratio);
+
+            remOpening -= tOpen;
+            remPurchase -= tPurch;
+            remGrossSales -= tGross;
+            remTesting -= tTest;
+            remNetSales -= tNet;
+            remGatt -= tGatt;
+            remCurrent -= tCurrent;
+
+            tankDto.setOpeningStock(tOpen);
+            tankDto.setPurchaseQuantity(tPurch);
+            tankDto.setSalesQuantity(tGross);
+            tankDto.setTestingQuantity(tTest);
+            tankDto.setNetSalesQuantity(tNet);
+            tankDto.setGatt(tGatt);
+            tankDto.setCurrentStock(tCurrent);
+
+            tankDto.setLastDeliveryDate(fuelTotal.getLastDeliveryDate());
+            tankDto.setLastDeliveryQuantity(fuelTotal.getLastDeliveryQuantity());
+            tankDto.setLastTankerNumber(fuelTotal.getLastTankerNumber());
+            tankDto.setLastDipDate(fuelTotal.getLastDipDate());
+            tankDto.setLastDipStock(fuelTotal.getLastDipStock() != null ? roundTwoDecimals(fuelTotal.getLastDipStock() * ratio) : null);
+            tankDto.setLastDipMm(fuelTotal.getLastDipMm());
+
+            if (fuelTotal.getPhysicalStock() != null) {
+                double tPhy = roundTwoDecimals(fuelTotal.getPhysicalStock() * ratio);
+                tankDto.setPhysicalStock(tPhy);
+                tankDto.setDipMm(fuelTotal.getDipMm());
+                tankDto.setLossGain(roundTwoDecimals(tPhy - tCurrent));
+            }
+
+            applyTankConfigAndStatus(tankDto, cfg);
+            result.add(tankDto);
+        }
     }
 
     @GetMapping("/tank/status")
@@ -6129,6 +6234,287 @@ public class PurchaseController {
         }
     }
 
+    private double roundTwoDecimals(double val) {
+        return Math.round(val * 100.0) / 100.0;
+    }
+
+    private double[] computeRowSalesMetrics(String openMeterStr, String closeMeterStr, String testingStr, String totalStr, String ltrStr) {
+        double openM = parseDoubleSafely(openMeterStr);
+        double closeM = parseDoubleSafely(closeMeterStr);
+        double testing = Math.max(0.0, parseDoubleSafely(testingStr));
+        double totalVal = parseDoubleSafely(totalStr);
+        double ltrVal = parseDoubleSafely(ltrStr);
+
+        double gross;
+        double net;
+        boolean hasMeters = (openM > 0.0 || closeM > 0.0) && closeM >= openM;
+        if (hasMeters) {
+            gross = closeM - openM;
+            net = Math.max(0.0, gross - testing);
+        } else if (totalVal > 0.0 && ltrVal > 0.0 && testing > 0.0
+                && Math.abs((Math.max(totalVal, ltrVal) - testing) - Math.min(totalVal, ltrVal)) < 0.05) {
+            gross = Math.max(totalVal, ltrVal);
+            net = Math.min(totalVal, ltrVal);
+        } else if (ltrVal > 0.0) {
+            net = ltrVal;
+            gross = ltrVal + testing;
+        } else {
+            gross = Math.max(0.0, totalVal);
+            net = Math.max(0.0, gross - testing);
+        }
+        return new double[]{gross, testing, net};
+    }
+
+    private double sumPurchases(String fuelType, String startDate, String endDate, boolean inclusiveEnd, List<String> targetUserIds, Long pumpId) {
+        if (jdbcTemplate == null || targetUserIds == null || targetUserIds.isEmpty()) {
+            return 0.0;
+        }
+        try {
+            String placeholders = targetUserIds.stream().map(id -> "?").collect(Collectors.joining(","));
+            List<Object> params = new ArrayList<>();
+            String dateClause = (startDate == null)
+                    ? "date = ?"
+                    : (inclusiveEnd ? "date >= ? AND date <= ?" : "date >= ? AND date < ?");
+            if (startDate == null) {
+                params.add(endDate);
+            } else {
+                params.add(startDate);
+                params.add(endDate);
+            }
+            params.addAll(targetUserIds);
+            String pumpCondition = "";
+            if (pumpId != null) {
+                pumpCondition = " OR pump_id = ?";
+                params.add(pumpId);
+            }
+            String sql;
+            if ("petrol".equalsIgnoreCase(fuelType)) {
+                sql = "SELECT COALESCE(SUM(CAST(quantity AS DECIMAL(15,2))), 0) FROM purchase WHERE " + dateClause + " AND (user_id IN (" + placeholders + ")" + pumpCondition + ") AND LOWER(type) = 'petrol'";
+            } else if ("diesel".equalsIgnoreCase(fuelType)) {
+                sql = "SELECT COALESCE(SUM(CAST(quantity AS DECIMAL(15,2))), 0) FROM purchase WHERE " + dateClause + " AND (user_id IN (" + placeholders + ")" + pumpCondition + ") AND LOWER(type) = 'diesel'";
+            } else if ("xppetrol".equalsIgnoreCase(fuelType)) {
+                sql = "SELECT COALESCE(SUM(CAST(extra_quantity AS DECIMAL(15,2))), 0) FROM extrapurchases WHERE " + dateClause + " AND (user_id IN (" + placeholders + ")" + pumpCondition + ") AND LOWER(extra_type) LIKE '%xp%'";
+            } else if ("powerdiesel".equalsIgnoreCase(fuelType)) {
+                sql = "SELECT COALESCE(SUM(CAST(extra_quantity AS DECIMAL(15,2))), 0) FROM extrapurchases WHERE " + dateClause + " AND (user_id IN (" + placeholders + ")" + pumpCondition + ") AND LOWER(extra_type) LIKE '%power%'";
+            } else {
+                return 0.0;
+            }
+            Double res = jdbcTemplate.queryForObject(sql, params.toArray(), Double.class);
+            return res != null ? res : 0.0;
+        } catch (Exception ignored) {
+            return 0.0;
+        }
+    }
+
+    private double sumGatt(String fuelType, String startDate, String endDate, boolean inclusiveEnd, List<String> targetUserIds) {
+        if (jdbcTemplate == null || targetUserIds == null || targetUserIds.isEmpty()) {
+            return 0.0;
+        }
+        try {
+            String placeholders = targetUserIds.stream().map(id -> "?").collect(Collectors.joining(","));
+            List<Object> params = new ArrayList<>();
+            String dateClause = (startDate == null)
+                    ? "date = ?"
+                    : (inclusiveEnd ? "date >= ? AND date <= ?" : "date >= ? AND date < ?");
+            if (startDate == null) {
+                params.add(endDate);
+            } else {
+                params.add(startDate);
+                params.add(endDate);
+            }
+            params.addAll(targetUserIds);
+            String sql;
+            if ("petrol".equalsIgnoreCase(fuelType)) {
+                sql = "SELECT COALESCE(SUM(petrolgatt), 0) FROM petrolgatt WHERE " + dateClause + " AND user_id IN (" + placeholders + ")";
+            } else if ("diesel".equalsIgnoreCase(fuelType)) {
+                sql = "SELECT COALESCE(SUM(dieselgatt), 0) FROM dieselgatt WHERE " + dateClause + " AND user_id IN (" + placeholders + ")";
+            } else if ("xppetrol".equalsIgnoreCase(fuelType)) {
+                sql = "SELECT COALESCE(SUM(xppetrolgatt), 0) FROM xppetrolgatt WHERE " + dateClause + " AND user_id IN (" + placeholders + ")";
+            } else if ("powerdiesel".equalsIgnoreCase(fuelType)) {
+                sql = "SELECT COALESCE(SUM(power_dieselgatt), 0) FROM powerdieselgatt WHERE " + dateClause + " AND user_id IN (" + placeholders + ")";
+            } else {
+                return 0.0;
+            }
+            Double res = jdbcTemplate.queryForObject(sql, params.toArray(), Double.class);
+            return res != null ? res : 0.0;
+        } catch (Exception ignored) {
+            return 0.0;
+        }
+    }
+
+    private double sumSalesBeforeDate(String fuelType, String startDate, String endDateExclusive, List<String> targetUserIds) {
+        if (jdbcTemplate == null || targetUserIds == null || targetUserIds.isEmpty()) {
+            return 0.0;
+        }
+        String table;
+        String ltrCol;
+        if ("petrol".equalsIgnoreCase(fuelType)) {
+            table = "petrolsell";
+            ltrCol = "petrol_ltr";
+        } else if ("diesel".equalsIgnoreCase(fuelType)) {
+            table = "dieselsell";
+            ltrCol = "diesel_ltr";
+        } else if ("xppetrol".equalsIgnoreCase(fuelType)) {
+            table = "xppetrol";
+            ltrCol = "xppetrol_ltr";
+        } else if ("powerdiesel".equalsIgnoreCase(fuelType)) {
+            table = "powerdiesel";
+            ltrCol = "powerdiesel_ltr";
+        } else {
+            return 0.0;
+        }
+        try {
+            String placeholders = targetUserIds.stream().map(id -> "?").collect(Collectors.joining(","));
+            List<Object> params = new ArrayList<>();
+            params.add(startDate);
+            params.add(endDateExclusive);
+            params.addAll(targetUserIds);
+            String sql = "SELECT open_meter, close_meter, testing, total, " + ltrCol + " FROM " + table
+                    + " WHERE date >= ? AND date < ? AND user_id IN (" + placeholders + ")";
+            List<Double> netList = jdbcTemplate.query(sql, params.toArray(), (rs, rowNum) -> {
+                double[] m = computeRowSalesMetrics(
+                        rs.getString("open_meter"),
+                        rs.getString("close_meter"),
+                        rs.getString("testing"),
+                        rs.getString("total"),
+                        rs.getString(ltrCol)
+                );
+                return m[2];
+            });
+            double sum = 0.0;
+            if (netList != null) {
+                for (Double v : netList) {
+                    if (v != null) sum += v;
+                }
+            }
+            return sum;
+        } catch (Exception ignored) {
+            return 0.0;
+        }
+    }
+
+    private Object[] findValidBaseline(String stockTable, String stockCol, String date, List<String> targetUserIds, String effUserId) {
+        if (jdbcTemplate == null || targetUserIds == null || targetUserIds.isEmpty()) {
+            return null;
+        }
+        try {
+            String placeholders = targetUserIds.stream().map(id -> "?").collect(Collectors.joining(","));
+            List<Object> params = new ArrayList<>(targetUserIds);
+            params.add(date);
+            params.add(effUserId != null ? effUserId : targetUserIds.get(0));
+            String sql = "SELECT date, " + stockCol + " FROM " + stockTable
+                    + " WHERE user_id IN (" + placeholders + ") AND date <= ? AND " + stockCol + " >= 0"
+                    + " ORDER BY date ASC, CASE WHEN user_id = ? THEN 0 ELSE 1 END ASC, " + stockCol + " DESC LIMIT 1";
+            List<Object[]> rows = jdbcTemplate.query(sql, params.toArray(),
+                    (rs, rowNum) -> new Object[]{rs.getString("date"), rs.getDouble(stockCol)});
+            return (rows != null && !rows.isEmpty()) ? rows.get(0) : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void populateTankerDeliveryInfo(TankStockDTO dto, String fuelType, String date, List<String> targetUserIds, Long pumpId) {
+        if (jdbcTemplate == null || targetUserIds == null || targetUserIds.isEmpty()) {
+            return;
+        }
+        try {
+            String placeholders = targetUserIds.stream().map(id -> "?").collect(Collectors.joining(","));
+            List<Object> params = new ArrayList<>();
+            params.add(date);
+            params.addAll(targetUserIds);
+            String pumpCondition = "";
+            if (pumpId != null) {
+                pumpCondition = " OR pump_id = ?";
+                params.add(pumpId);
+            }
+            boolean isExtra = "xppetrol".equalsIgnoreCase(fuelType) || "powerdiesel".equalsIgnoreCase(fuelType);
+            String sql;
+            if (!isExtra) {
+                params.add(fuelType.toLowerCase());
+                sql = "SELECT date, CAST(quantity AS DECIMAL(15,2)) AS qty, tanker_number FROM purchase"
+                        + " WHERE date <= ? AND (user_id IN (" + placeholders + ")" + pumpCondition + ") AND LOWER(type) = ?"
+                        + " ORDER BY date DESC, id DESC LIMIT 1";
+            } else {
+                String pattern = "xppetrol".equalsIgnoreCase(fuelType) ? "%xp%" : "%power%";
+                params.add(pattern);
+                sql = "SELECT date, CAST(extra_quantity AS DECIMAL(15,2)) AS qty, tanker_number FROM extrapurchases"
+                        + " WHERE date <= ? AND (user_id IN (" + placeholders + ")" + pumpCondition + ") AND LOWER(extra_type) LIKE ?"
+                        + " ORDER BY date DESC, id DESC LIMIT 1";
+            }
+            List<Object[]> rows = jdbcTemplate.query(sql, params.toArray(),
+                    (rs, rowNum) -> new Object[]{rs.getString("date"), rs.getDouble("qty"), rs.getString("tanker_number")});
+            if (rows != null && !rows.isEmpty()) {
+                String lastDate = (String) rows.get(0)[0];
+                dto.setLastDeliveryDate(lastDate);
+                dto.setLastTankerNumber((String) rows.get(0)[2]);
+                double qtyOnDate = sumPurchases(fuelType, lastDate, lastDate, true, targetUserIds, pumpId);
+                dto.setLastDeliveryQuantity(qtyOnDate > 0 ? roundTwoDecimals(qtyOnDate) : roundTwoDecimals(((Number) rows.get(0)[1]).doubleValue()));
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void applyTankConfigAndStatus(TankStockDTO dto, TankConfiguration config) {
+        double defaultCapacity = ("xppetrol".equalsIgnoreCase(dto.getFuelType()) || "powerdiesel".equalsIgnoreCase(dto.getFuelType())) ? 10000.0 : 20000.0;
+        double defaultCritical = ("xppetrol".equalsIgnoreCase(dto.getFuelType()) || "powerdiesel".equalsIgnoreCase(dto.getFuelType())) ? 1500.0 : 3000.0;
+        double defaultWarning = ("xppetrol".equalsIgnoreCase(dto.getFuelType()) || "powerdiesel".equalsIgnoreCase(dto.getFuelType())) ? 3000.0 : 6000.0;
+
+        double capacity = (config != null && config.getTankCapacity() != null && config.getTankCapacity() > 0) ? config.getTankCapacity() : defaultCapacity;
+        double criticalLimit = (config != null && config.getCriticalLimit() != null) ? config.getCriticalLimit() : defaultCritical;
+        double warningLimit = (config != null && config.getWarningLimit() != null) ? config.getWarningLimit() : defaultWarning;
+
+        double currentStock = dto.getCurrentStock();
+        double boundedStock = Math.max(0.0, currentStock);
+        double availableSpace = capacity > 0 ? Math.max(0.0, Math.min(capacity, capacity - boundedStock)) : 0.0;
+        double percentage = capacity > 0 ? roundTwoDecimals((currentStock / capacity) * 100.0) : 0.0;
+
+        String status = "NORMAL";
+        String statusLabel = "NORMAL";
+        boolean isStockExceeded = false;
+        boolean dataInconsistent = false;
+        String validationError = null;
+
+        if (currentStock < 0) {
+            status = "DATA_INCONSISTENT";
+            statusLabel = "DATA VALIDATION WARNING";
+            dataInconsistent = true;
+            validationError = "Calculated stock (" + roundTwoDecimals(currentStock) + " L) is negative. Verify opening stock or purchase records.";
+        } else if (currentStock > capacity) {
+            status = "EXCEEDED";
+            statusLabel = "STOCK EXCEEDED - VALIDATION ISSUE";
+            isStockExceeded = true;
+            dataInconsistent = true;
+            validationError = "Current stock (" + roundTwoDecimals(currentStock) + " L) exceeds maximum tank capacity (" + capacity + " L). Stock validation issue.";
+        } else if (currentStock <= criticalLimit) {
+            status = "CRITICAL";
+            statusLabel = "CRITICAL - LOW STOCK";
+        } else if (currentStock <= warningLimit) {
+            status = "WARNING";
+            statusLabel = "WARNING - LOW STOCK";
+        }
+
+        boolean isLowStock = currentStock <= warningLimit;
+        boolean needsTanker = (currentStock <= warningLimit);
+        double recommendedRefillQuantity = (currentStock > capacity)
+                ? 0.0
+                : (needsTanker ? roundTwoDecimals(availableSpace) : 0.0);
+
+        dto.setCapacity(capacity);
+        dto.setAvailableSpace(roundTwoDecimals(availableSpace));
+        dto.setPercentage(percentage);
+        dto.setCriticalLimit(criticalLimit);
+        dto.setWarningLimit(warningLimit);
+        dto.setMinimumStock(warningLimit);
+        dto.setAlertLevel(criticalLimit);
+        dto.setLowStock(isLowStock);
+        dto.setStockExceeded(isStockExceeded);
+        dto.setDataInconsistent(dataInconsistent);
+        dto.setValidationError(validationError);
+        dto.setNeedsTanker(needsTanker);
+        dto.setRecommendedRefillQuantity(recommendedRefillQuantity);
+        dto.setStatus(status);
+        dto.setStatusLabel(statusLabel);
+    }
+
     private TankStockDTO buildTankStockDTO(String fuelType, String label, String tankName, String date, String effUserId, List<String> targetUserIds, Long pumpId) {
         TankStockDTO dto = new TankStockDTO();
         dto.setFuelType(fuelType);
@@ -6144,271 +6530,200 @@ public class PurchaseController {
         Double physicalStock = null;
         String dipMm = null;
 
-        // --- OPENING STOCK ---
+        // --- OPENING STOCK (Cumulative Ledger from earliest valid baseline) ---
+        String stockTable;
+        String stockCol;
+        List<Double> sameDayList = null;
         if ("petrol".equalsIgnoreCase(fuelType)) {
-            List<Double> list = dailyskockRepository.findOpenstockByDateAndUserId(date, effUserId);
-            if (list != null && !list.isEmpty() && list.get(0) != null) {
-                openingStock = list.get(0);
-            } else {
-                try {
-                    String inSql = targetUserIds.stream().map(id -> "'" + id + "'").collect(Collectors.joining(","));
-                    List<Double> fallback = jdbcTemplate.query(
-                        "SELECT openstock FROM dailystock WHERE user_id IN (" + inSql + ") AND date <= '" + date + "' ORDER BY date DESC LIMIT 1",
-                        (rs, rowNum) -> rs.getDouble("openstock")
-                    );
-                    if (fallback != null && !fallback.isEmpty()) {
-                        openingStock = fallback.get(0);
-                    }
-                } catch (Exception ignored) {}
-            }
+            stockTable = "dailystock";
+            stockCol = "openstock";
+            sameDayList = dailyskockRepository.findOpenstockByDateAndUserId(date, effUserId);
         } else if ("diesel".equalsIgnoreCase(fuelType)) {
-            List<Double> list = dailydieselstockRepository.findOpenstockByDateAndUserId(date, effUserId);
-            if (list != null && !list.isEmpty() && list.get(0) != null) {
-                openingStock = list.get(0);
-            } else {
-                try {
-                    String inSql = targetUserIds.stream().map(id -> "'" + id + "'").collect(Collectors.joining(","));
-                    List<Double> fallback = jdbcTemplate.query(
-                        "SELECT dieselopenstock FROM dailydieselstock WHERE user_id IN (" + inSql + ") AND date <= '" + date + "' ORDER BY date DESC LIMIT 1",
-                        (rs, rowNum) -> rs.getDouble("dieselopenstock")
-                    );
-                    if (fallback != null && !fallback.isEmpty()) {
-                        openingStock = fallback.get(0);
-                    }
-                } catch (Exception ignored) {}
-            }
+            stockTable = "dailydieselstock";
+            stockCol = "dieselopenstock";
+            sameDayList = dailydieselstockRepository.findOpenstockByDateAndUserId(date, effUserId);
         } else if ("xppetrol".equalsIgnoreCase(fuelType)) {
-            List<Double> list = xpdailystockRepository.findOpenstockByDateAndUserId(date, effUserId);
-            if (list != null && !list.isEmpty() && list.get(0) != null) {
-                openingStock = list.get(0);
-            } else {
-                try {
-                    String inSql = targetUserIds.stream().map(id -> "'" + id + "'").collect(Collectors.joining(","));
-                    List<Double> fallback = jdbcTemplate.query(
-                        "SELECT xp_ugadto_stock FROM xpdailystock WHERE user_id IN (" + inSql + ") AND date <= '" + date + "' ORDER BY date DESC LIMIT 1",
-                        (rs, rowNum) -> rs.getDouble("xp_ugadto_stock")
-                    );
-                    if (fallback != null && !fallback.isEmpty()) {
-                        openingStock = fallback.get(0);
-                    }
-                } catch (Exception ignored) {}
-            }
-        } else if ("powerdiesel".equalsIgnoreCase(fuelType)) {
-            List<Double> list = powerdieseldailystockRepository.findOpenstockByDateAndUserId(date, effUserId);
-            if (list != null && !list.isEmpty() && list.get(0) != null) {
-                openingStock = list.get(0);
-            } else {
-                try {
-                    String inSql = targetUserIds.stream().map(id -> "'" + id + "'").collect(Collectors.joining(","));
-                    List<Double> fallback = jdbcTemplate.query(
-                        "SELECT power_ugadto_stock FROM powerdieseldailystock WHERE user_id IN (" + inSql + ") AND date <= '" + date + "' ORDER BY date DESC LIMIT 1",
-                        (rs, rowNum) -> rs.getDouble("power_ugadto_stock")
-                    );
-                    if (fallback != null && !fallback.isEmpty()) {
-                        openingStock = fallback.get(0);
-                    }
-                } catch (Exception ignored) {}
-            }
+            stockTable = "xpdailystock";
+            stockCol = "xp_ugadto_stock";
+            sameDayList = xpdailystockRepository.findOpenstockByDateAndUserId(date, effUserId);
+        } else {
+            stockTable = "powerdieseldailystock";
+            stockCol = "power_ugadto_stock";
+            sameDayList = powerdieseldailystockRepository.findOpenstockByDateAndUserId(date, effUserId);
         }
 
-        // --- PURCHASE ---
-        try {
-            String inSql = targetUserIds.stream().map(id -> "'" + id + "'").collect(Collectors.joining(","));
-            String pumpCondition = (pumpId != null) ? " OR pump_id = " + pumpId : "";
-            if ("petrol".equalsIgnoreCase(fuelType)) {
-                Double p = jdbcTemplate.queryForObject(
-                    "SELECT COALESCE(SUM(CAST(quantity AS DECIMAL(15,2))), 0) FROM purchase WHERE date = '" + date + "' AND (user_id IN (" + inSql + ")" + pumpCondition + ") AND LOWER(type) = 'petrol'",
-                    Double.class
-                );
-                purchaseQuantity = p != null ? p : 0.0;
-            } else if ("diesel".equalsIgnoreCase(fuelType)) {
-                Double p = jdbcTemplate.queryForObject(
-                    "SELECT COALESCE(SUM(CAST(quantity AS DECIMAL(15,2))), 0) FROM purchase WHERE date = '" + date + "' AND (user_id IN (" + inSql + ")" + pumpCondition + ") AND LOWER(type) = 'diesel'",
-                    Double.class
-                );
-                purchaseQuantity = p != null ? p : 0.0;
-            } else if ("xppetrol".equalsIgnoreCase(fuelType)) {
-                Double p = jdbcTemplate.queryForObject(
-                    "SELECT COALESCE(SUM(CAST(extra_quantity AS DECIMAL(15,2))), 0) FROM extrapurchases WHERE date = '" + date + "' AND (user_id IN (" + inSql + ")" + pumpCondition + ") AND LOWER(extra_type) LIKE '%xp%'",
-                    Double.class
-                );
-                purchaseQuantity = p != null ? p : 0.0;
-            } else if ("powerdiesel".equalsIgnoreCase(fuelType)) {
-                Double p = jdbcTemplate.queryForObject(
-                    "SELECT COALESCE(SUM(CAST(extra_quantity AS DECIMAL(15,2))), 0) FROM extrapurchases WHERE date = '" + date + "' AND (user_id IN (" + inSql + ")" + pumpCondition + ") AND LOWER(extra_type) LIKE '%power%'",
-                    Double.class
-                );
-                purchaseQuantity = p != null ? p : 0.0;
+        Object[] baseline = findValidBaseline(stockTable, stockCol, date, targetUserIds, effUserId);
+        if (baseline != null && baseline[0] != null) {
+            String baselineDate = String.valueOf(baseline[0]);
+            double baselineVal = ((Number) baseline[1]).doubleValue();
+            if (baselineDate.compareTo(date) < 0) {
+                double priorPurchases = sumPurchases(fuelType, baselineDate, date, false, targetUserIds, pumpId);
+                double priorSales = sumSalesBeforeDate(fuelType, baselineDate, date, targetUserIds);
+                double priorGatt = sumGatt(fuelType, baselineDate, date, false, targetUserIds);
+                openingStock = baselineVal + priorPurchases - priorSales - priorGatt;
+            } else {
+                openingStock = baselineVal;
             }
-        } catch (Exception ignored) {}
+        } else if (sameDayList != null && !sameDayList.isEmpty() && sameDayList.get(0) != null) {
+            openingStock = sameDayList.get(0);
+        } else {
+            try {
+                Double fallback = queryFallbackStock(stockTable, stockCol, date, targetUserIds);
+                if (fallback != null) openingStock = fallback;
+            } catch (Exception ignored) {}
+        }
 
-        // --- SALES & TESTING ---
+        // --- PURCHASE (on target date) ---
+        purchaseQuantity = sumPurchases(fuelType, null, date, true, targetUserIds, pumpId);
+
+        // --- SALES & TESTING (on target date, normalized across MainPanel & standalone forms) ---
         for (String uid : targetUserIds) {
             if ("petrol".equalsIgnoreCase(fuelType)) {
                 List<PetrolSell> list = petrolSellRepository.findByDateAndUserId(date, uid);
-                for (PetrolSell p : list) {
-                    salesQuantity += parseDoubleSafely(p.getTotal());
-                    testingQuantity += parseDoubleSafely(p.getTesting());
-                    netSalesQuantity += parseDoubleSafely(p.getPetrol_ltr());
+                if (list != null) {
+                    for (PetrolSell p : list) {
+                        double[] m = computeRowSalesMetrics(p.getOpen_meter(), p.getClose_meter(), p.getTesting(), p.getTotal(), p.getPetrol_ltr());
+                        salesQuantity += m[0];
+                        testingQuantity += m[1];
+                        netSalesQuantity += m[2];
+                    }
                 }
             } else if ("diesel".equalsIgnoreCase(fuelType)) {
                 List<Dieselsell> list = dieselSellRepository.findByDateAndUserId(date, uid);
-                for (Dieselsell d : list) {
-                    salesQuantity += parseDoubleSafely(d.getTotal());
-                    testingQuantity += parseDoubleSafely(d.getTesting());
-                    netSalesQuantity += parseDoubleSafely(d.getDiesel_ltr());
+                if (list != null) {
+                    for (Dieselsell d : list) {
+                        double[] m = computeRowSalesMetrics(d.getOpen_meter(), d.getClose_meter(), d.getTesting(), d.getTotal(), d.getDiesel_ltr());
+                        salesQuantity += m[0];
+                        testingQuantity += m[1];
+                        netSalesQuantity += m[2];
+                    }
                 }
             } else if ("xppetrol".equalsIgnoreCase(fuelType)) {
                 List<xpPetrol> list = xpPetorlRepository.findByDateAndUserId(date, uid);
-                for (xpPetrol xp : list) {
-                    salesQuantity += parseDoubleSafely(xp.getTotal());
-                    testingQuantity += parseDoubleSafely(xp.getTesting());
-                    netSalesQuantity += parseDoubleSafely(xp.getXppetrol_ltr());
+                if (list != null) {
+                    for (xpPetrol xp : list) {
+                        double[] m = computeRowSalesMetrics(xp.getOpen_meter(), xp.getClose_meter(), xp.getTesting(), xp.getTotal(), xp.getXppetrol_ltr());
+                        salesQuantity += m[0];
+                        testingQuantity += m[1];
+                        netSalesQuantity += m[2];
+                    }
                 }
             } else if ("powerdiesel".equalsIgnoreCase(fuelType)) {
                 List<powerDiesel> list = powerDieselRepository.findByDateAndUserId(date, uid);
-                for (powerDiesel pd : list) {
-                    salesQuantity += parseDoubleSafely(pd.getTotal());
-                    testingQuantity += parseDoubleSafely(pd.getTesting());
-                    netSalesQuantity += parseDoubleSafely(pd.getPowerdiesel_ltr());
+                if (list != null) {
+                    for (powerDiesel pd : list) {
+                        double[] m = computeRowSalesMetrics(pd.getOpen_meter(), pd.getClose_meter(), pd.getTesting(), pd.getTotal(), pd.getPowerdiesel_ltr());
+                        salesQuantity += m[0];
+                        testingQuantity += m[1];
+                        netSalesQuantity += m[2];
+                    }
                 }
             }
         }
-        if (netSalesQuantity == 0.0 && salesQuantity > 0.0) {
-            netSalesQuantity = Math.max(0.0, salesQuantity - testingQuantity);
-        }
 
-        // --- SHORTAGE / GATT ---
-        try {
-            String inSql = targetUserIds.stream().map(id -> "'" + id + "'").collect(Collectors.joining(","));
-            if ("petrol".equalsIgnoreCase(fuelType)) {
-                Double g = jdbcTemplate.queryForObject(
-                    "SELECT COALESCE(SUM(petrolgatt), 0) FROM petrolgatt WHERE date = '" + date + "' AND user_id IN (" + inSql + ")",
-                    Double.class
-                );
-                gatt = g != null ? g : 0.0;
-            } else if ("diesel".equalsIgnoreCase(fuelType)) {
-                Double g = jdbcTemplate.queryForObject(
-                    "SELECT COALESCE(SUM(dieselgatt), 0) FROM dieselgatt WHERE date = '" + date + "' AND user_id IN (" + inSql + ")",
-                    Double.class
-                );
-                gatt = g != null ? g : 0.0;
-            } else if ("xppetrol".equalsIgnoreCase(fuelType)) {
-                Double g = jdbcTemplate.queryForObject(
-                    "SELECT COALESCE(SUM(xppetrolgatt), 0) FROM xppetrolgatt WHERE date = '" + date + "' AND user_id IN (" + inSql + ")",
-                    Double.class
-                );
-                gatt = g != null ? g : 0.0;
-            } else if ("powerdiesel".equalsIgnoreCase(fuelType)) {
-                Double g = jdbcTemplate.queryForObject(
-                    "SELECT COALESCE(SUM(power_dieselgatt), 0) FROM powerdieselgatt WHERE date = '" + date + "' AND user_id IN (" + inSql + ")",
-                    Double.class
-                );
-                gatt = g != null ? g : 0.0;
-            }
-        } catch (Exception ignored) {}
+        // --- SHORTAGE / GATT (on target date) ---
+        gatt = sumGatt(fuelType, null, date, true, targetUserIds);
 
         // --- CURRENT SYSTEM STOCK ---
         double currentStock = openingStock + purchaseQuantity - gatt - netSalesQuantity;
 
-        // --- PHYSICAL DIP STOCK ---
+        // --- PHYSICAL DIP STOCK (today + latest reference dip) ---
         try {
             if ("petrol".equalsIgnoreCase(fuelType) || "diesel".equalsIgnoreCase(fuelType)) {
-                List<DipStock> dips = dipStockRepository.getDipData(date, effUserId);
-                if (dips != null && !dips.isEmpty()) {
-                    DipStock d = dips.get(0);
-                    if ("petrol".equalsIgnoreCase(fuelType)) {
-                        physicalStock = d.getPvalue();
-                        dipMm = d.getPetroldip();
-                    } else {
-                        physicalStock = d.getDvalue();
-                        dipMm = d.getDieseldip();
+                for (String uid : targetUserIds) {
+                    List<DipStock> dips = dipStockRepository.findByUserIdAndDate(uid, date);
+                    if (dips != null && !dips.isEmpty()) {
+                        DipStock d = dips.get(0);
+                        if ("petrol".equalsIgnoreCase(fuelType)) {
+                            physicalStock = d.getPvalue();
+                            dipMm = d.getPetroldip();
+                        } else {
+                            physicalStock = d.getDvalue();
+                            dipMm = d.getDieseldip();
+                        }
+                        break;
+                    }
+                }
+                if (jdbcTemplate != null && !targetUserIds.isEmpty()) {
+                    String placeholders = targetUserIds.stream().map(id -> "?").collect(Collectors.joining(","));
+                    List<Object> dParams = new ArrayList<>(targetUserIds);
+                    dParams.add(date);
+                    String valCol = "petrol".equalsIgnoreCase(fuelType) ? "pvalue" : "dvalue";
+                    String mmCol = "petrol".equalsIgnoreCase(fuelType) ? "petroldip" : "dieseldip";
+                    List<Object[]> latestDips = jdbcTemplate.query(
+                            "SELECT date, " + valCol + ", " + mmCol + " FROM dip WHERE user_id IN (" + placeholders + ") AND date <= ? ORDER BY date DESC, id DESC LIMIT 1",
+                            dParams.toArray(),
+                            (rs, rowNum) -> new Object[]{rs.getString("date"), rs.getDouble(valCol), rs.getString(mmCol)}
+                    );
+                    if (latestDips != null && !latestDips.isEmpty()) {
+                        dto.setLastDipDate((String) latestDips.get(0)[0]);
+                        dto.setLastDipStock(roundTwoDecimals(((Number) latestDips.get(0)[1]).doubleValue()));
+                        dto.setLastDipMm((String) latestDips.get(0)[2]);
                     }
                 }
             } else {
-                List<extraDipStock> extraDips = extraDipStockRepository.getextradip(date, effUserId);
-                if (extraDips != null && !extraDips.isEmpty()) {
-                    extraDipStock ed = extraDips.get(0);
-                    if ("xppetrol".equalsIgnoreCase(fuelType)) {
-                        physicalStock = ed.getExtra_pvalue();
-                        dipMm = ed.getExtra_petroldip();
-                    } else {
-                        physicalStock = ed.getExtra_dvalue();
-                        dipMm = ed.getExtra_dieseldip();
+                for (String uid : targetUserIds) {
+                    List<extraDipStock> extraDips = extraDipStockRepository.findByUserIdAndDate(uid, date);
+                    if (extraDips != null && !extraDips.isEmpty()) {
+                        extraDipStock ed = extraDips.get(0);
+                        if ("xppetrol".equalsIgnoreCase(fuelType)) {
+                            physicalStock = ed.getExtra_pvalue();
+                            dipMm = ed.getExtra_petroldip();
+                        } else {
+                            physicalStock = ed.getExtra_dvalue();
+                            dipMm = ed.getExtra_dieseldip();
+                        }
+                        break;
                     }
                 }
             }
         } catch (Exception ignored) {}
 
+        // --- TANKER DELIVERY INFO ---
+        populateTankerDeliveryInfo(dto, fuelType, date, targetUserIds, pumpId);
+
         // --- TANK CONFIGURATION ---
         final Long safePumpId = pumpId != null ? pumpId : 1L;
-        TankConfiguration config = tankConfigurationRepository.findFirstByPumpIdAndFuelType(safePumpId, fuelType)
-            .orElseGet(() -> {
-                TankConfiguration existingUserConfig = tankConfigurationRepository.findByUserIdAndFuelType(effUserId, fuelType).orElse(null);
-                if (existingUserConfig != null) {
-                    existingUserConfig.setPumpId(safePumpId);
-                    return tankConfigurationRepository.save(existingUserConfig);
-                }
+        Optional<TankConfiguration> configOpt = tankConfigurationRepository.findFirstByPumpIdAndFuelType(safePumpId, fuelType);
+        TankConfiguration config;
+        if (configOpt != null && configOpt.isPresent()) {
+            config = configOpt.get();
+        } else {
+            Optional<TankConfiguration> existingUserConfigOpt = tankConfigurationRepository.findByUserIdAndFuelType(effUserId, fuelType);
+            TankConfiguration existingUserConfig = (existingUserConfigOpt != null && existingUserConfigOpt.isPresent()) ? existingUserConfigOpt.get() : null;
+            if (existingUserConfig != null) {
+                existingUserConfig.setPumpId(safePumpId);
+                config = tankConfigurationRepository.save(existingUserConfig);
+            } else {
                 double defCapacity = ("xppetrol".equalsIgnoreCase(fuelType) || "powerdiesel".equalsIgnoreCase(fuelType)) ? 10000.0 : 20000.0;
                 double defCritical = ("xppetrol".equalsIgnoreCase(fuelType) || "powerdiesel".equalsIgnoreCase(fuelType)) ? 1500.0 : 3000.0;
                 double defWarning = ("xppetrol".equalsIgnoreCase(fuelType) || "powerdiesel".equalsIgnoreCase(fuelType)) ? 3000.0 : 6000.0;
                 TankConfiguration tc = new TankConfiguration(safePumpId, fuelType, tankName, defCapacity, defCritical, defWarning);
                 tc.setUserId(effUserId);
-                return tankConfigurationRepository.save(tc);
-            });
-
-        double capacity = (config.getTankCapacity() != null && config.getTankCapacity() > 0) ? config.getTankCapacity() : 20000.0;
-        double criticalLimit = config.getCriticalLimit() != null ? config.getCriticalLimit() : 3000.0;
-        double warningLimit = config.getWarningLimit() != null ? config.getWarningLimit() : 6000.0;
-
-        double percentage = capacity > 0 ? (currentStock / capacity) * 100.0 : 0.0;
-        percentage = Math.round(percentage * 100.0) / 100.0;
-
-        String status = "NORMAL";
-        String statusLabel = "NORMAL";
-        boolean isStockExceeded = false;
-        String validationError = null;
-
-        if (currentStock > capacity) {
-            status = "EXCEEDED";
-            statusLabel = "STOCK EXCEEDED - VALIDATION ISSUE";
-            isStockExceeded = true;
-            validationError = "Current stock (" + (Math.round(currentStock * 100.0) / 100.0) + " L) exceeds maximum tank capacity (" + capacity + " L). Stock validation issue.";
-        } else if (currentStock <= criticalLimit) {
-            status = "CRITICAL";
-            statusLabel = "CRITICAL - LOW STOCK";
-        } else if (currentStock <= warningLimit) {
-            status = "WARNING";
-            statusLabel = "WARNING - LOW STOCK";
-        } else {
-            status = "NORMAL";
-            statusLabel = "NORMAL";
+                TankConfiguration savedTc = tankConfigurationRepository.save(tc);
+                config = savedTc != null ? savedTc : tc;
+            }
         }
 
-        boolean isLowStock = currentStock <= warningLimit;
+        dto.setTankId(config.getId());
+        if (config.getTankName() != null && !config.getTankName().trim().isEmpty()) {
+            dto.setTankName(config.getTankName().trim());
+        }
+
         Double lossGain = (physicalStock != null) ? (physicalStock - currentStock) : null;
 
-        dto.setOpeningStock(Math.round(openingStock * 100.0) / 100.0);
-        dto.setPurchaseQuantity(Math.round(purchaseQuantity * 100.0) / 100.0);
-        dto.setSalesQuantity(Math.round(salesQuantity * 100.0) / 100.0);
-        dto.setTestingQuantity(Math.round(testingQuantity * 100.0) / 100.0);
-        dto.setNetSalesQuantity(Math.round(netSalesQuantity * 100.0) / 100.0);
-        dto.setGatt(Math.round(gatt * 100.0) / 100.0);
-        dto.setCurrentStock(Math.round(currentStock * 100.0) / 100.0);
-        dto.setCapacity(capacity);
-        dto.setPercentage(percentage);
-        dto.setCriticalLimit(criticalLimit);
-        dto.setWarningLimit(warningLimit);
-        dto.setMinimumStock(warningLimit);
-        dto.setAlertLevel(criticalLimit);
-        dto.setLowStock(isLowStock);
-        dto.setStockExceeded(isStockExceeded);
-        dto.setValidationError(validationError);
-        dto.setPhysicalStock(physicalStock != null ? Math.round(physicalStock * 100.0) / 100.0 : null);
+        dto.setOpeningStock(roundTwoDecimals(openingStock));
+        dto.setPurchaseQuantity(roundTwoDecimals(purchaseQuantity));
+        dto.setSalesQuantity(roundTwoDecimals(salesQuantity));
+        dto.setTestingQuantity(roundTwoDecimals(testingQuantity));
+        dto.setNetSalesQuantity(roundTwoDecimals(netSalesQuantity));
+        dto.setGatt(roundTwoDecimals(gatt));
+        dto.setCurrentStock(roundTwoDecimals(currentStock));
+        dto.setPhysicalStock(physicalStock != null ? roundTwoDecimals(physicalStock) : null);
         dto.setDipMm(dipMm);
-        dto.setLossGain(lossGain != null ? Math.round(lossGain * 100.0) / 100.0 : null);
-        dto.setStatus(status);
-        dto.setStatusLabel(statusLabel);
+        dto.setLossGain(lossGain != null ? roundTwoDecimals(lossGain) : null);
+
+        applyTankConfigAndStatus(dto, config);
 
         return dto;
     }
@@ -6417,13 +6732,18 @@ public class PurchaseController {
     public ResponseEntity<List<TankConfiguration>> getTankConfigurations(@RequestParam(required = false) String userId) {
         DAOUser authUser = getAuthenticatedUser();
         Long pumpId = resolveEffectivePumpId(authUser, userId);
-        List<TankConfiguration> list = tankConfigurationRepository.findByPumpId(pumpId);
+        List<TankConfiguration> list = tankConfigurationRepository.findByPumpIdAndActiveTrue(pumpId);
         if (list == null || list.isEmpty()) {
-            List<TankConfiguration> defaults = new ArrayList<>();
-            defaults.add(new TankConfiguration(pumpId, "petrol", "Petrol Tank", 20000.0, 3000.0, 6000.0));
-            defaults.add(new TankConfiguration(pumpId, "diesel", "Diesel Tank", 20000.0, 3000.0, 6000.0));
-            tankConfigurationRepository.saveAll(defaults);
-            list = tankConfigurationRepository.findByPumpId(pumpId);
+            List<TankConfiguration> allForPump = tankConfigurationRepository.findByPumpId(pumpId);
+            if (allForPump == null || allForPump.isEmpty()) {
+                List<TankConfiguration> defaults = new ArrayList<>();
+                defaults.add(new TankConfiguration(pumpId, "petrol", "Petrol Tank", 20000.0, 3000.0, 6000.0));
+                defaults.add(new TankConfiguration(pumpId, "diesel", "Diesel Tank", 20000.0, 3000.0, 6000.0));
+                tankConfigurationRepository.saveAll(defaults);
+                list = tankConfigurationRepository.findByPumpIdAndActiveTrue(pumpId);
+            } else {
+                list = allForPump;
+            }
         }
         return ResponseEntity.ok(list);
     }
@@ -6463,27 +6783,69 @@ public class PurchaseController {
             return ResponseEntity.badRequest().body(new ApiResponse(false, "Warning limit must be less than tank capacity.", null));
         }
 
-        Optional<TankConfiguration> existingOpt = tankConfigurationRepository.findFirstByPumpIdAndFuelType(pumpId, config.getFuelType().trim().toLowerCase());
+        String normalizedFuel = config.getFuelType().trim().toLowerCase();
+        Optional<TankConfiguration> existingOpt = Optional.empty();
+        if (config.getId() != null) {
+            existingOpt = tankConfigurationRepository.findById(config.getId());
+            if (existingOpt.isPresent() && existingOpt.get().getPumpId() != null
+                    && !Objects.equals(existingOpt.get().getPumpId(), pumpId)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiResponse(false, "Unauthorized tank configuration access.", null));
+            }
+        }
+
+        TankConfiguration saved;
         if (existingOpt.isPresent()) {
             TankConfiguration existing = existingOpt.get();
             if (config.getTankName() != null && !config.getTankName().trim().isEmpty()) {
-                existing.setTankName(config.getTankName());
+                existing.setTankName(config.getTankName().trim());
             }
+            existing.setFuelType(normalizedFuel);
             existing.setTankCapacity(capacity);
             existing.setCriticalLimit(critical);
             existing.setWarningLimit(warning);
             existing.setActive(config.isActive());
             existing.setUserId(String.valueOf(pumpId));
-            tankConfigurationRepository.save(existing);
+            saved = tankConfigurationRepository.save(existing);
         } else {
-            config.setFuelType(config.getFuelType().trim().toLowerCase());
+            config.setFuelType(normalizedFuel);
+            if (config.getTankName() == null || config.getTankName().trim().isEmpty()) {
+                config.setTankName(normalizedFuel.toUpperCase() + " Tank");
+            } else {
+                config.setTankName(config.getTankName().trim());
+            }
             config.setTankCapacity(capacity);
             config.setCriticalLimit(critical);
             config.setWarningLimit(warning);
             config.setActive(true);
-            tankConfigurationRepository.save(config);
+            saved = tankConfigurationRepository.save(config);
         }
-        return ResponseEntity.ok(new ApiResponse(true, "Tank configuration saved successfully.", null));
+        return ResponseEntity.ok(new ApiResponse(true, "Tank configuration saved successfully.", saved));
+    }
+
+    @PostMapping("/tank/config/{id}/deactivate")
+    public ResponseEntity<ApiResponse> deactivateTankConfiguration(
+            @PathVariable Long id,
+            @RequestParam(required = false) String userId) {
+        DAOUser authUser = getAuthenticatedUser();
+        Long pumpId = resolveEffectivePumpId(authUser, userId);
+
+        Optional<TankConfiguration> opt = tankConfigurationRepository.findById(id);
+        if (!opt.isPresent()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiResponse(false, "Tank configuration not found.", null));
+        }
+        TankConfiguration target = opt.get();
+        if (target.getPumpId() != null && !Objects.equals(target.getPumpId(), pumpId)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiResponse(false, "Unauthorized tank configuration access.", null));
+        }
+        List<TankConfiguration> activeSameFuel = tankConfigurationRepository.findByPumpIdAndActiveTrue(pumpId).stream()
+                .filter(t -> target.getFuelType().equalsIgnoreCase(t.getFuelType()))
+                .collect(Collectors.toList());
+        if (activeSameFuel.size() <= 1 && ("petrol".equalsIgnoreCase(target.getFuelType()) || "diesel".equalsIgnoreCase(target.getFuelType()))) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, "At least one active " + target.getFuelType() + " tank must remain configured.", null));
+        }
+        target.setActive(false);
+        tankConfigurationRepository.save(target);
+        return ResponseEntity.ok(new ApiResponse(true, "Tank deactivated successfully.", target));
     }
 
 }

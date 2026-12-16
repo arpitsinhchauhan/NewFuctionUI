@@ -23,8 +23,19 @@ public class TankStockDTO {
     private Double physicalStock;  // null if no dip reading today
     private String dipMm;          // null if no dip reading today
     private Double lossGain;       // physicalStock - currentStock
-    private String status;         // 'NORMAL', 'WARNING', 'CRITICAL', 'EXCEEDED'
-    private String statusLabel;    // 'NORMAL', 'Low Stock Warning', 'Low Stock / Critical', 'Stock Exceeds Capacity'
+    private String status;         // 'NORMAL', 'WARNING', 'CRITICAL', 'EXCEEDED', 'DATA_INCONSISTENT'
+    private String statusLabel;    // 'NORMAL', 'WARNING - LOW STOCK', 'CRITICAL - LOW STOCK', etc.
+    private Long tankId;
+    private double availableSpace;
+    private String lastDeliveryDate;
+    private Double lastDeliveryQuantity;
+    private String lastTankerNumber;
+    private boolean needsTanker;
+    private double recommendedRefillQuantity;
+    private boolean dataInconsistent;
+    private String lastDipDate;
+    private Double lastDipStock;
+    private String lastDipMm;
 
     public TankStockDTO() {
     }
@@ -227,5 +238,93 @@ public class TankStockDTO {
 
     public void setStatusLabel(String statusLabel) {
         this.statusLabel = statusLabel;
+    }
+
+    public Long getTankId() {
+        return tankId;
+    }
+
+    public void setTankId(Long tankId) {
+        this.tankId = tankId;
+    }
+
+    public double getAvailableSpace() {
+        return availableSpace;
+    }
+
+    public void setAvailableSpace(double availableSpace) {
+        this.availableSpace = availableSpace;
+    }
+
+    public String getLastDeliveryDate() {
+        return lastDeliveryDate;
+    }
+
+    public void setLastDeliveryDate(String lastDeliveryDate) {
+        this.lastDeliveryDate = lastDeliveryDate;
+    }
+
+    public Double getLastDeliveryQuantity() {
+        return lastDeliveryQuantity;
+    }
+
+    public void setLastDeliveryQuantity(Double lastDeliveryQuantity) {
+        this.lastDeliveryQuantity = lastDeliveryQuantity;
+    }
+
+    public String getLastTankerNumber() {
+        return lastTankerNumber;
+    }
+
+    public void setLastTankerNumber(String lastTankerNumber) {
+        this.lastTankerNumber = lastTankerNumber;
+    }
+
+    public boolean isNeedsTanker() {
+        return needsTanker;
+    }
+
+    public void setNeedsTanker(boolean needsTanker) {
+        this.needsTanker = needsTanker;
+    }
+
+    public double getRecommendedRefillQuantity() {
+        return recommendedRefillQuantity;
+    }
+
+    public void setRecommendedRefillQuantity(double recommendedRefillQuantity) {
+        this.recommendedRefillQuantity = recommendedRefillQuantity;
+    }
+
+    public boolean isDataInconsistent() {
+        return dataInconsistent;
+    }
+
+    public void setDataInconsistent(boolean dataInconsistent) {
+        this.dataInconsistent = dataInconsistent;
+    }
+
+    public String getLastDipDate() {
+        return lastDipDate;
+    }
+
+    public void setLastDipDate(String lastDipDate) {
+        this.lastDipDate = lastDipDate;
+    }
+
+    public Double getLastDipStock() {
+        return lastDipStock;
+    }
+
+    public void setLastDipStock(Double lastDipStock) {
+        this.lastDipStock = lastDipStock;
+    }
+
+    public String getLastDipMm() {
+        return lastDipMm;
+    }
+
+    public void setLastDipMm(String lastDipMm) {
+        this.lastDipMm = lastDipMm;
     }
 }

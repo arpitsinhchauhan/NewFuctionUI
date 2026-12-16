@@ -19,8 +19,10 @@ import pumpManagment.Entity.Purchase;
 import pumpManagment.Entity.PetrolSell;
 import pumpManagment.Entity.Oilpurchase;
 import pumpManagment.Entity.extraPurchases;
+import pumpManagment.Entity.jamabaki;
 import pumpManagment.repository.OilPurchaseRepository;
 import pumpManagment.repository.extraPurchaseRepository;
+import pumpManagment.repository.jamabakiRepository;
 import pumpManagment.repository.PurchaseRepository;
 import pumpManagment.repository.PetrolSellRepository;
 import pumpManagment.repository.UserRepository;
@@ -51,6 +53,9 @@ public class PurchaseControllerIsolationTest {
 
     @Mock
     private extraPurchaseRepository extraPurchaseRepository;
+
+    @Mock
+    private jamabakiRepository JamabakiRepository;
 
     private DAOUser nc11;
     private DAOUser nc22;
@@ -405,6 +410,47 @@ public class PurchaseControllerIsolationTest {
 
         // Verify extraPurchaseRepository.save was called for both independent purchases
         verify(extraPurchaseRepository, times(2)).save(any(extraPurchases.class));
+    }
+
+    @Test
+    public void testAddJamabakiSell_PreservesExistingUserId() {
+        jamabaki existing = new jamabaki();
+        existing.setId(146);
+        existing.setUserId("22");
+        existing.setDate("2026-07-08");
+        existing.setName("G B MEENA");
+        existing.setBaki(98090.0);
+
+        when(JamabakiRepository.findById(146)).thenReturn(Optional.of(existing));
+        when(JamabakiRepository.save(any(jamabaki.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        jamabaki incoming = new jamabaki();
+        incoming.setId(146);
+        incoming.setUserId("100");
+        incoming.setDate("2026-07-08");
+        incoming.setName("G B MEENA");
+        incoming.setBaki(98090.0);
+
+        purchaseController.receivejamabakiadd(Collections.singletonList(incoming));
+
+        assertEquals("22", incoming.getUserId());
+        verify(JamabakiRepository, times(1)).save(incoming);
+    }
+
+    @Test
+    public void testAddJamabakiSell_NewRecordUsesProvidedUserId() {
+        when(JamabakiRepository.save(any(jamabaki.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        jamabaki incoming = new jamabaki();
+        incoming.setUserId("22");
+        incoming.setDate("2026-07-08");
+        incoming.setName("TEST CUSTOMER");
+        incoming.setJama(5000.0);
+
+        purchaseController.receivejamabakiadd(Collections.singletonList(incoming));
+
+        assertEquals("22", incoming.getUserId());
+        verify(JamabakiRepository, times(1)).save(incoming);
     }
 }
 

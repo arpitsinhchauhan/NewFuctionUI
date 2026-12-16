@@ -62,7 +62,7 @@ export class JamaBakiReportComponent implements OnInit {
       }
     }
 
-    this.userId = localStorage.getItem('userId');
+    this.userId = this.jamaBaki?.userId || localStorage.getItem('userId');
     const url = `${API_CUSTOMER_NAME}?userId=${this.userId}`;
 
     this.http.get<any[]>(url).subscribe((data) => {
@@ -96,7 +96,7 @@ export class JamaBakiReportComponent implements OnInit {
   addTable() {
     if (this.purchaDipStockseDetails.date) {
       this.lastRowId++;
-      this.userId = localStorage.getItem('userId');
+      this.userId = this.jamaBaki?.userId || localStorage.getItem('userId');
 
       const newRow = {
         id: this.jamaBaki.id,
@@ -151,7 +151,7 @@ export class JamaBakiReportComponent implements OnInit {
   }
 
   order() {
-    this.userId = localStorage.getItem('userId');
+    this.userId = this.jamaBaki?.userId || localStorage.getItem('userId');
 
     const payload = this.row.map(item => {
       const base = {
@@ -159,7 +159,7 @@ export class JamaBakiReportComponent implements OnInit {
         name: item.customer?.name,
         customerId: item.customer?.id,
         date: this.jamaBaki.date || this.purchaDipStockseDetails.date,
-        userId: this.userId
+        userId: item.userId || this.userId
       };
 
       if (this.jamaBaki.type === 'jama') {
@@ -245,7 +245,7 @@ export class JamaBakiReportComponent implements OnInit {
   }
 
   getJamaBakiList() {
-    this.userId = localStorage.getItem("userId");
+    this.userId = this.jamaBaki?.userId || localStorage.getItem("userId");
     const params = { userId: this.userId };
     this.http.get<any[]>(API_JAMABAKI_LIST, { params }).subscribe((data) => {
       let filteredData = data;

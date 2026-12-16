@@ -8,9 +8,52 @@
         <small class="text-muted">Configure tank capacity, low stock warning (orange), and critical limit (red) in litres</small>
       </div>
     </div>
-    <button mat-icon-button (click)="close()">
-      <mat-icon>close</mat-icon>
-    </button>
+    <div class="d-flex align-items-center gap-2">
+      <button mat-stroked-button color="primary" class="btn-sm" (click)="toggleAddForm()" [disabled]="isSaving">
+        <mat-icon style="font-size: 16px; width: 16px; height: 16px;">{{ showAddForm ? 'close' : 'add' }}</mat-icon>
+        {{ showAddForm ? 'Cancel' : 'Add Tank' }}
+      </button>
+      <button mat-icon-button (click)="close()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+  </div>
+
+  <!-- Add Physical Tank Form -->
+  <div *ngIf="showAddForm" class="card p-3 mb-3 border-primary shadow-sm" style="background: #f8fafc;">
+    <h6 class="font-weight-bold text-primary mb-2">Add Physical Fuel Tank</h6>
+    <div class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label-custom">Fuel Type</label>
+        <select class="form-control form-control-sm input-custom" [(ngModel)]="newTank.fuelType" (ngModelChange)="onNewFuelTypeChange()">
+          <option value="petrol">Petrol</option>
+          <option value="diesel">Diesel</option>
+          <option value="xppetrol">XP Petrol</option>
+          <option value="powerdiesel">Power Diesel</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label-custom">Tank Name</label>
+        <input type="text" class="form-control form-control-sm input-custom" [(ngModel)]="newTank.tankName" placeholder="e.g. Petrol Tank 2">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label-custom">Capacity (L)</label>
+        <input type="number" class="form-control form-control-sm input-custom" [(ngModel)]="newTank.tankCapacity" min="100">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label-custom text-warning">Warning (L)</label>
+        <input type="number" class="form-control form-control-sm input-custom input-warning" [(ngModel)]="newTank.warningLimit" min="0">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label-custom text-danger">Critical (L)</label>
+        <input type="number" class="form-control form-control-sm input-custom input-critical" [(ngModel)]="newTank.criticalLimit" min="0">
+      </div>
+    </div>
+    <div class="d-flex justify-content-end mt-2">
+      <button mat-raised-button color="primary" class="btn-sm" (click)="addNewTank()" [disabled]="isSaving">
+        <mat-icon style="font-size: 16px; width: 16px; height: 16px;">add_circle</mat-icon> Create Tank
+      </button>
+    </div>
   </div>
 
   <div *ngIf="isLoading" class="text-center py-4">
@@ -47,11 +90,16 @@
           </span>
         </div>
 
-        <button mat-raised-button color="primary" class="btn-sm d-flex align-items-center gap-1"
-                (click)="saveTank(tank)" [disabled]="isSaving">
-          <mat-icon style="font-size: 16px; width: 16px; height: 16px;">save</mat-icon>
-          Save Configuration
-        </button>
+        <div class="d-flex align-items-center gap-2">
+          <button *ngIf="canDeactivateTank(tank)" mat-icon-button color="warn" title="Remove extra tank" (click)="deactivateTank(tank)" [disabled]="isSaving">
+            <mat-icon style="font-size: 18px;">delete_outline</mat-icon>
+          </button>
+          <button mat-raised-button color="primary" class="btn-sm d-flex align-items-center gap-1"
+                  (click)="saveTank(tank)" [disabled]="isSaving">
+            <mat-icon style="font-size: 16px; width: 16px; height: 16px;">save</mat-icon>
+            Save Configuration
+          </button>
+        </div>
       </div>
 
       <!-- 4 Columns of Inputs -->
@@ -126,6 +174,6 @@
   <!-- Modal Footer -->
   <div class="modal-footer d-flex justify-content-end gap-2 mt-2 pt-2 border-top flex-shrink-0">
     <button mat-stroked-button (click)="close()">Close</button>
-    <button mat-raised-button color="primary" (click)="saveAllAndClose()">Done</button>
+    <button mat-raised-button color="primary" (click)="saveAllAndClose()" [disabled]="isSaving">Save All &amp; Done</button>
   </div>
 </div>

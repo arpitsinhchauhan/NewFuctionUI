@@ -24,33 +24,26 @@ public class UserService {
         DAOUser user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        // Validate old password if not administrative bypass
+        // Validate old password if not administrative bypass (derived strictly from SecurityContextHolder)
         boolean skipOldPassword = false;
         if (oldPassword == null || oldPassword.trim().isEmpty()) {
-            // First check loggedInUserId parameter
-            if (loggedInUserId != null) {
-                DAOUser loggedInUser = userRepository.findById(loggedInUserId).orElse(null);
-                if (loggedInUser != null) {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
+                String loggedInUsername = (auth.getPrincipal() instanceof UserDetails)
+                        ? ((UserDetails) auth.getPrincipal()).getUsername()
+                        : auth.getName();
+                DAOUser loggedInUser = userRepository.findByUsername(loggedInUsername);
+                if (loggedInUser != null && !loggedInUser.getId().equals(userId)) {
                     String loggedInRole = loggedInUser.getRole();
-                    if (("PUMP_MANAGER".equalsIgnoreCase(loggedInRole) || "SUPER_ADMIN".equalsIgnoreCase(loggedInRole) || "admin".equalsIgnoreCase(loggedInRole))
-                            && !loggedInUser.getId().equals(userId)) {
+                    boolean isSuperAdmin = "SUPER_ADMIN".equalsIgnoreCase(loggedInRole)
+                            || "admin".equalsIgnoreCase(loggedInRole);
+                    boolean isManagingPump = ("PUMP_MANAGER".equalsIgnoreCase(loggedInRole)
+                            || "user".equalsIgnoreCase(loggedInRole))
+                            && "EMPLOYEE".equalsIgnoreCase(user.getRole())
+                            && (loggedInUser.getId().equals(user.getManagerId())
+                                || (loggedInUser.getPumpId() != null && loggedInUser.getPumpId().equals(user.getPumpId())));
+                    if (isSuperAdmin || isManagingPump) {
                         skipOldPassword = true;
-                    }
-                }
-            }
-
-            // Fallback to SecurityContextHolder
-            if (!skipOldPassword) {
-                Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-                if (auth != null && auth.getPrincipal() instanceof UserDetails) {
-                    String loggedInUsername = ((UserDetails) auth.getPrincipal()).getUsername();
-                    DAOUser loggedInUser = userRepository.findByUsername(loggedInUsername);
-                    if (loggedInUser != null) {
-                        String loggedInRole = loggedInUser.getRole();
-                        if (("PUMP_MANAGER".equalsIgnoreCase(loggedInRole) || "SUPER_ADMIN".equalsIgnoreCase(loggedInRole) || "admin".equalsIgnoreCase(loggedInRole))
-                                && !loggedInUser.getId().equals(userId)) {
-                            skipOldPassword = true;
-                        }
                     }
                 }
             }

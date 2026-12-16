@@ -92,12 +92,18 @@ export class KharchReportComponent implements OnInit {
       expenses: this.row,
     };
     // Send data to backend
-    this.http.post<any>(API_KHARCH_ADD, this.row).subscribe((response) => {
-      // const responseData = response.expenses;
-      this.notificationService.success("Kharch data succefully add.");
-      this.purchaDipStockseDetails.date = null;
-      this.row = [];
-      this.dialogRef.close();
+    this.http.post<any>(API_KHARCH_ADD, this.row).subscribe({
+      next: () => {
+        this.notificationService.success("Kharch data succefully add.");
+        this.purchaDipStockseDetails.date = null;
+        this.row = [];
+        this.isReload = true;
+        this.dialogRef.close({ isReload: true });
+      },
+      error: (err) => {
+        console.error("Error adding kharch:", err);
+        this.notificationService.failure("Failed to add Kharch data.");
+      }
     });
   }
   isFormValid(): boolean {
@@ -124,7 +130,7 @@ export class KharchReportComponent implements OnInit {
       this.userId = (this.kharch && this.kharch.userId) ? this.kharch.userId : localStorage.getItem("userId");
       // this.row.push({ id: '', date: this.purchaDipStockseDetails.date, notes: '', price: '' });
       const newRow = {
-        idkharch: this.lastRowId,
+        idkharch: null,
         date: this.purchaDipStockseDetails.date,
         expenses: "",
         price: "",
@@ -160,7 +166,7 @@ export class KharchReportComponent implements OnInit {
   totalPrice() {
     let sum = 0;
     this.row.forEach((item) => {
-      sum += parseInt(item.price || "0", 10);
+      sum += parseFloat(item.price || "0") || 0;
     });
     return sum;
   }

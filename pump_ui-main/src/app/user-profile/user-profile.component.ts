@@ -380,32 +380,23 @@ export class UserProfileComponent implements OnInit {
     // const apiUrl = `http://localhost:8081/portal/api/report?date=${this.selectedDate}&time=${currentTime}&userId=${userId}`;
     const apiUrl = `${API_REPORT}/report?date=${this.selectedDate}&time=${currentTime}&userId=${userId}`;
 
-    fetch(apiUrl, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-      },
-    })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("Network response was not ok");
-        }
-        return response.blob();
-      })
-      .then((blob) => {
+    this.http.get(apiUrl, { responseType: "blob" }).subscribe({
+      next: (blob) => {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `${this.selectedDate}.pdf`; // Set filename with date
+        a.download = `${this.selectedDate}.pdf`;
         document.body.appendChild(a);
         a.click();
         window.URL.revokeObjectURL(url);
         document.body.removeChild(a);
         this.openPdfViewer();
-      })
-      .catch((error) => {
+      },
+      error: (error) => {
         console.error("Error downloading PDF:", error);
-      });
+        this.notificationService.failure("Failed to download report PDF.");
+      }
+    });
   }
 
   backPage() {
@@ -528,7 +519,8 @@ export class UserProfileComponent implements OnInit {
           // Open the custom PDF viewer component with PDF data
           this.openPDFViewerComponent(`${this.selectedDate}.pdf`, response);
         } else {
-          this.openPdfViewer();
+          this.isProcessing = false;
+          this.notificationService.failure("Generated PDF is empty.");
         }
       },
       (error: any) => {
@@ -548,7 +540,7 @@ export class UserProfileComponent implements OnInit {
     });
     dialogRef.afterClosed().subscribe((result) => {
       if (result) {
-        location.reload
+        location.reload();
       }
     });
   }
@@ -601,7 +593,7 @@ export class UserProfileComponent implements OnInit {
     const targetUserId = this.userId;
     this.loaderService.display(true);
 
-    if (this.xp_petrol_nozzle == 0 || this.powe_diesel_nozzle == 0) {
+    if (this.xp_petrol_nozzle == 0 && this.powe_diesel_nozzle == 0) {
       const fileName = `Profit&Loss_${this.isManager ? 'Manager_' : ''}${this.startDatePdf}_to_${this.endDatePdf}.pdf`;
       this.use.downloadPdf(targetUserId, this.startDatePdf, this.endDatePdf).subscribe({
         next: (blob) => {

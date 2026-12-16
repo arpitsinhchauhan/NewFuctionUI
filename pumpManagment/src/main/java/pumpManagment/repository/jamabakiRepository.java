@@ -57,7 +57,7 @@ public interface jamabakiRepository extends JpaRepository<jamabaki, Integer> {
 //    List<Object[]> findJamaBakiSummaryBetweenDates(@Param("startDate") String startDate,
 //            @Param("endDate") String endDate);
     @Query(value = "SELECT j.date, SUM(j.jama) AS jama, SUM(j.baki) AS baki "
-            + "FROM jamabaki j "
+            + "FROM jamabakireport j "
             + "WHERE j.date BETWEEN :startDate AND :endDate "
             + "GROUP BY j.date", nativeQuery = true)
     List<Object[]> findJamaBakiSummaryBetweenDates(

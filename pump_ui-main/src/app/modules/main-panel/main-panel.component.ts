@@ -873,14 +873,19 @@ export class MainPanelComponent implements OnInit, OnDestroy {
     const dialogRef = this.dialog.open(JamaBakiReportComponent, {
       data: {
         date: this.use.getFormattedDate(this.reportDate),
-        type: 'jama'
+        type: 'jama',
+        userId: this.userId || localStorage.getItem('userId')
       },
       hasBackdrop: true,
       panelClass: 'dialog-lg'
     });
     dialogRef.afterClosed().subscribe(result => {
-      this.getJamaBakilist();
-      this.backPage();
+      if (this.userRole !== 'EMPLOYEE' && this.userRole !== 'employee') {
+        this.onManagerViewChange();
+      } else {
+        this.getJamaBakilist();
+        this.backPage();
+      }
     });
   }
 
@@ -888,14 +893,19 @@ export class MainPanelComponent implements OnInit, OnDestroy {
     const dialogRef = this.dialog.open(JamaBakiReportComponent, {
       data: {
         date: this.use.getFormattedDate(this.reportDate),
-        type: 'baki'
+        type: 'baki',
+        userId: this.userId || localStorage.getItem('userId')
       },
       hasBackdrop: true,
       panelClass: 'dialog-lg'
     });
     dialogRef.afterClosed().subscribe(result => {
-      this.getJamaBakilist();
-      this.backPage();
+      if (this.userRole !== 'EMPLOYEE' && this.userRole !== 'employee') {
+        this.onManagerViewChange();
+      } else {
+        this.getJamaBakilist();
+        this.backPage();
+      }
     });
   }
 
@@ -1461,6 +1471,8 @@ export class MainPanelComponent implements OnInit, OnDestroy {
     //     total_sell: String(d.total_rs),                               
     //     total: String(d.ltr)                                     
     //   }));
+    const currentOperatorName = ((localStorage.getItem('firstName') || '') + ' ' + (localStorage.getItem('lastName') || '')).trim() || localStorage.getItem('username') || 'Employee';
+    const currentShiftName = this.selectedShift || 'Morning';
     const petrolInputData = this.petrolPumps
       .filter(p => !(
         (p.openingMeter === 0 || p.openingMeter === null) &&
@@ -1474,6 +1486,8 @@ export class MainPanelComponent implements OnInit, OnDestroy {
       .map(p => ({
         date: String(this.use.getFormattedDate(this.reportDate)),
         user_id: String(this.userId),
+        shift: currentShiftName,
+        employee_name: currentOperatorName,
         pump: String(p.name),
         open_meter: p.openingMeter !== null ? String(p.openingMeter) : '',
         close_meter: p.closingMeter !== null ? String(p.closingMeter) : '',
@@ -1496,6 +1510,8 @@ export class MainPanelComponent implements OnInit, OnDestroy {
       .map(d => ({
         date: String(this.use.getFormattedDate(this.reportDate)),
         user_id: String(this.userId),
+        shift: currentShiftName,
+        employee_name: currentOperatorName,
         pump: String(d.name),
         open_meter: d.openingMeter !== null ? String(d.openingMeter) : '',
         close_meter: d.closingMeter !== null ? String(d.closingMeter) : '',
@@ -1520,6 +1536,8 @@ export class MainPanelComponent implements OnInit, OnDestroy {
       .map(p => ({
         date: String(this.use.getFormattedDate(this.reportDate)),
         user_id: String(this.userId),
+        shift: currentShiftName,
+        employee_name: currentOperatorName,
         pump: String(p.name),
         open_meter: p.openingMeter !== null ? String(p.openingMeter) : '',
         close_meter: p.closingMeter !== null ? String(p.closingMeter) : '',
@@ -1542,6 +1560,8 @@ export class MainPanelComponent implements OnInit, OnDestroy {
       .map(p => ({
         date: String(this.use.getFormattedDate(this.reportDate)),
         user_id: String(this.userId),
+        shift: currentShiftName,
+        employee_name: currentOperatorName,
         pump: String(p.name),
         open_meter: p.openingMeter !== null ? String(p.openingMeter) : '',
         close_meter: p.closingMeter !== null ? String(p.closingMeter) : '',
@@ -1824,11 +1844,7 @@ export class MainPanelComponent implements OnInit, OnDestroy {
     const formattedDate = this.use.getFormattedDate(this.reportDate);
     const apiUrl = `${API_BACKPAGE}?date=${formattedDate}&userId=${userId}`;
 
-    this.http.get<BackPageResponse>(apiUrl, {
-      headers: {
-        'Authorization': `Bearer ${userId}`
-      }
-    }).subscribe(
+    this.http.get<BackPageResponse>(apiUrl).subscribe(
       response => {
         this.kharchSellSummary = response.kharchSellSummary || [];
         this.transactionSellSummary = response.transactionSellSummary || [];
@@ -2369,15 +2385,16 @@ export class MainPanelComponent implements OnInit, OnDestroy {
       this.kharchTotal = results.reduce((sum, list) => sum + (list && list.length > 0 ? (Number(list[0]) || 0) : 0), 0);
     });
 
-    // 8. Jama & Baki list
-    const jbCalls = empIds.map(id => this.use.getJamaBakiList(formatted, id).pipe(catchError(() => of([]))));
+    // 8. Jama & Baki list (include manager/current userId alongside managed employees)
+    const currentUserId = localStorage.getItem('userId') || this.userId;
+    const jbUserIds = Array.from(new Set([...empIds, ...(currentUserId ? [currentUserId.toString()] : [])]));
+    const jbCalls = jbUserIds.map(id => this.use.getJamaBakiList(formatted, id).pipe(catchError(() => of([]))));
     forkJoin(jbCalls).subscribe((results: any[][]) => {
       this.jamaTotal = results.reduce((sum, data) => sum + (data && data.length > 0 ? (Number(data[0][0]) || 0) : 0), 0);
       this.bakiTotal = results.reduce((sum, data) => sum + (data && data.length > 0 ? (Number(data[0][1]) || 0) : 0), 0);
     });
 
     // 9. Purchases list (Inventory Monitoring - current user ID)
-    const currentUserId = localStorage.getItem('userId') || this.userId;
     this.use.getPurchaseiList(formatted, currentUserId).subscribe(list => {
       this.petolQuantity = 0;
       this.dieselQuantity = 0;
@@ -2454,16 +2471,21 @@ export class MainPanelComponent implements OnInit, OnDestroy {
     // 13. Cash Details
     const moneyCalls = empIds.map(id => this.use.getMoneyList(formatted, id).pipe(catchError(() => of([]))));
     forkJoin(moneyCalls).subscribe((results: any[]) => {
-      this.Total_Case = results.reduce((sum, list) => sum + (list && list.length > 0 ? (Number(list[0]) || 0) : 0), 0);
+      this.Total_Case = results.reduce((sum, list) => sum + (list && list.length > 0 ? (Number(list[0]?.totalCase ?? list[0]) || 0) : 0), 0);
     });
 
     // 14. Back page ledgers
     const backpageCalls = empIds.map(id => {
       const apiUrl = `${API_BACKPAGE}?date=${formatted}&userId=${id}`;
-      return this.http.get<BackPageResponse>(apiUrl, {
-        headers: { 'Authorization': `Bearer ${id}` }
-      }).pipe(catchError(() => of({ kharchSellSummary: [], transactionSellSummary: [], jamaSummary: [], bakiSummary: [], loclcredit: [] } as any)));
+      return this.http.get<BackPageResponse>(apiUrl).pipe(catchError(() => of({ kharchSellSummary: [], transactionSellSummary: [], jamaSummary: [], bakiSummary: [], loclcredit: [] } as any)));
     });
+    const includeManagerJb = !!(currentUserId && !empIds.includes(currentUserId.toString()));
+    if (includeManagerJb) {
+      const mgrApiUrl = `${API_BACKPAGE}?date=${formatted}&userId=${currentUserId}`;
+      backpageCalls.push(
+        this.http.get<BackPageResponse>(mgrApiUrl).pipe(catchError(() => of({ kharchSellSummary: [], transactionSellSummary: [], jamaSummary: [], bakiSummary: [], loclcredit: [] } as any)))
+      );
+    }
     forkJoin(backpageCalls).subscribe((results: BackPageResponse[]) => {
       this.kharchSellSummary = [];
       this.transactionSellSummary = [];
@@ -2471,12 +2493,15 @@ export class MainPanelComponent implements OnInit, OnDestroy {
       this.bakiSummary = [];
       this.creditTableData = [];
 
-      results.forEach(res => {
-        if (res.kharchSellSummary) this.kharchSellSummary.push(...res.kharchSellSummary);
-        if (res.transactionSellSummary) this.transactionSellSummary.push(...res.transactionSellSummary);
+      results.forEach((res, idx) => {
+        const isManagerExtra = includeManagerJb && idx === results.length - 1;
+        if (!isManagerExtra) {
+          if (res.kharchSellSummary) this.kharchSellSummary.push(...res.kharchSellSummary);
+          if (res.transactionSellSummary) this.transactionSellSummary.push(...res.transactionSellSummary);
+          if (res.loclcredit) this.creditTableData.push(...res.loclcredit);
+        }
         if (res.jamaSummary) this.jamaSummary.push(...res.jamaSummary);
         if (res.bakiSummary) this.bakiSummary.push(...res.bakiSummary);
-        if (res.loclcredit) this.creditTableData.push(...res.loclcredit);
       });
 
       this.firstTableData = this.jamaSummary;

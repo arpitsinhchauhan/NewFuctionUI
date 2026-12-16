@@ -23,9 +23,15 @@ export class FuelTankComponent implements OnInit, OnChanges {
   percentage: number = 0;
   displayPercentage: number = 0;
 
-  effectiveStatus: 'CRITICAL' | 'WARNING' | 'NORMAL' | 'FULL' = 'NORMAL';
+  effectiveStatus: 'CRITICAL' | 'WARNING' | 'NORMAL' | 'FULL' | 'EXCEEDED' | 'DATA_INCONSISTENT' = 'NORMAL';
   statusLabel: string = 'NORMAL';
   statusColor: string = '#16a34a';
+  isDataInconsistent: boolean = false;
+  validationMessage: string = '';
+  lastDeliveryDate: string = '';
+  lastDeliveryQuantity: number | null = null;
+  needsTanker: boolean = false;
+  recommendedRefillQuantity: number = 0;
 
   effectiveLabel: string = 'Petrol';
   effectiveFuelType: string = 'petrol';
@@ -60,20 +66,20 @@ export class FuelTankComponent implements OnInit, OnChanges {
 
     // 2. Limits (in Litres)
     let crit = Number(data?.criticalLimit);
-    if (isNaN(crit) || !crit || crit <= 0) {
+    if (data?.criticalLimit === undefined || data?.criticalLimit === null || isNaN(crit) || crit < 0) {
       const rawAlert = Number(data?.alertLevel);
-      if (!isNaN(rawAlert) && rawAlert > 0) {
-        crit = rawAlert <= 100 ? Math.round((this.effectiveCapacity * rawAlert) / 100) : rawAlert;
+      if (!isNaN(rawAlert) && rawAlert >= 0) {
+        crit = (rawAlert > 0 && rawAlert <= 100) ? Math.round((this.effectiveCapacity * rawAlert) / 100) : rawAlert;
       } else {
         crit = 3000;
       }
-    } else if (crit <= 100) {
+    } else if (crit > 0 && crit <= 100) {
       crit = Math.round((this.effectiveCapacity * crit) / 100);
     }
-    this.effectiveCriticalLimit = crit || 3000;
+    this.effectiveCriticalLimit = crit;
 
     let warn = Number(data?.warningLimit);
-    if (isNaN(warn) || !warn || warn <= 0) {
+    if (data?.warningLimit === undefined || data?.warningLimit === null || isNaN(warn) || warn <= 0) {
       const rawMin = Number(data?.minimumStock || data?.minStockLevel);
       if (!isNaN(rawMin) && rawMin > 0) {
         warn = rawMin <= 100 ? Math.round((this.effectiveCapacity * rawMin) / 100) : rawMin;
@@ -85,19 +91,23 @@ export class FuelTankComponent implements OnInit, OnChanges {
     }
     this.effectiveWarningLimit = warn || 6000;
 
-    // 3. Available Space
-    this.availableSpace = Math.max(0, this.effectiveCapacity - this.effectiveStock);
+    // 3. Available Space (never negative and never exceeds capacity)
+    const boundedStock = Math.max(0, this.effectiveStock);
+    this.availableSpace = this.effectiveCapacity > 0
+      ? Math.max(0, Math.min(this.effectiveCapacity, this.effectiveCapacity - boundedStock))
+      : 0;
 
-    // 4. Percentage: (Current Stock / Tank Capacity) * 100
+    // 4. Percentage: clamped 0..100 for display
     if (this.effectiveCapacity > 0) {
-      this.percentage = (this.effectiveStock / this.effectiveCapacity) * 100;
-      this.displayPercentage = Math.round(this.percentage);
+      const rawPct = (this.effectiveStock / this.effectiveCapacity) * 100;
+      this.percentage = rawPct;
+      this.displayPercentage = Math.round(Math.min(100, Math.max(0, rawPct)));
     } else {
       this.percentage = 0;
       this.displayPercentage = 0;
     }
 
-    // 5. Fuel Type & Display Label
+    // 5. Fuel Type & Display Label (prefer tankName so Petrol Tank 1 / Petrol Tank 2 are distinct)
     const rawFuel = (data?.fuelType || this.fuelType || 'petrol').toLowerCase();
     if (rawFuel.includes('xp')) {
       this.effectiveFuelType = 'xp';
@@ -109,30 +119,53 @@ export class FuelTankComponent implements OnInit, OnChanges {
       this.effectiveFuelType = 'petrol';
     }
 
-    this.effectiveLabel = data?.label || data?.tankName || this.label ||
+    this.effectiveLabel = data?.tankName || data?.label || this.label ||
       (this.effectiveFuelType === 'diesel' ? 'Diesel' : 'Petrol');
 
-    // 6. Status & Color Logic matching exact reference requirements:
-    // CRITICAL: currentStock <= 3000 -> RED -> "CRITICAL - LOW STOCK"
-    // WARNING: currentStock > 3000 && currentStock <= 6000 -> ORANGE -> "WARNING - LOW STOCK"
-    // NORMAL: currentStock > 6000 && currentStock < capacity -> GREEN -> "NORMAL"
-    // FULL: currentStock >= capacity -> BLUE -> "FULL"
-    if (this.effectiveStock >= this.effectiveCapacity && this.effectiveCapacity > 0) {
+    // 5b. Tanker Refill Monitoring
+    this.lastDeliveryDate = data?.lastDeliveryDate || '';
+    this.lastDeliveryQuantity = data?.lastDeliveryQuantity !== undefined && data?.lastDeliveryQuantity !== null
+      ? Number(data.lastDeliveryQuantity)
+      : null;
+    this.needsTanker = Boolean(data?.needsTanker ?? (this.effectiveStock <= this.effectiveWarningLimit));
+    const rawRecRefill = data?.recommendedRefillQuantity !== undefined && data?.recommendedRefillQuantity !== null
+      ? Number(data.recommendedRefillQuantity)
+      : (this.needsTanker ? this.availableSpace : 0);
+    this.recommendedRefillQuantity = this.effectiveStock > this.effectiveCapacity
+      ? 0
+      : Math.max(0, Math.min(this.availableSpace, rawRecRefill));
+
+    // 6. Status & Validation Logic
+    this.isDataInconsistent = false;
+    this.validationMessage = '';
+    if (this.effectiveStock < 0) {
+      this.effectiveStatus = 'DATA_INCONSISTENT';
+      this.statusLabel = 'DATA VALIDATION WARNING';
+      this.statusColor = '#dc2626';
+      this.isDataInconsistent = true;
+      this.validationMessage = data?.validationError || `Calculated stock (${Math.round(this.effectiveStock)} L) is negative. Check opening stock and purchases.`;
+    } else if (this.effectiveStock > this.effectiveCapacity && this.effectiveCapacity > 0) {
+      this.effectiveStatus = 'EXCEEDED';
+      this.statusLabel = 'STOCK EXCEEDED CAPACITY';
+      this.statusColor = '#dc2626';
+      this.isDataInconsistent = true;
+      this.validationMessage = data?.validationError || `Current stock (${Math.round(this.effectiveStock)} L) exceeds tank capacity (${Math.round(this.effectiveCapacity)} L).`;
+    } else if (this.effectiveStock === this.effectiveCapacity && this.effectiveCapacity > 0) {
       this.effectiveStatus = 'FULL';
       this.statusLabel = 'FULL';
-      this.statusColor = '#2563eb'; // Blue
+      this.statusColor = '#2563eb';
     } else if (this.effectiveStock <= this.effectiveCriticalLimit) {
       this.effectiveStatus = 'CRITICAL';
       this.statusLabel = 'CRITICAL - LOW STOCK';
-      this.statusColor = '#dc2626'; // Red
+      this.statusColor = '#dc2626';
     } else if (this.effectiveStock <= this.effectiveWarningLimit) {
       this.effectiveStatus = 'WARNING';
       this.statusLabel = 'WARNING - LOW STOCK';
-      this.statusColor = '#f59e0b'; // Orange
+      this.statusColor = '#f59e0b';
     } else {
       this.effectiveStatus = 'NORMAL';
       this.statusLabel = 'NORMAL';
-      this.statusColor = '#16a34a'; // Green
+      this.statusColor = '#16a34a';
     }
 
     // 7. Cylindrical SVG Liquid Level Calculations
@@ -144,6 +177,8 @@ export class FuelTankComponent implements OnInit, OnChanges {
 
   get cardThemeClass(): string {
     switch (this.effectiveStatus) {
+      case 'DATA_INCONSISTENT':
+      case 'EXCEEDED':
       case 'CRITICAL': return 'card-theme-critical';
       case 'WARNING': return 'card-theme-warning';
       case 'FULL': return 'card-theme-full';
@@ -154,6 +189,8 @@ export class FuelTankComponent implements OnInit, OnChanges {
 
   get statusPillClass(): string {
     switch (this.effectiveStatus) {
+      case 'DATA_INCONSISTENT':
+      case 'EXCEEDED':
       case 'CRITICAL': return 'pill-critical';
       case 'WARNING': return 'pill-warning';
       case 'FULL': return 'pill-full';

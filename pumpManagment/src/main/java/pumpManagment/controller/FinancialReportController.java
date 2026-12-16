@@ -618,19 +618,19 @@ public class FinancialReportController {
         Map<String, Double> expenseBreakdownMap = new HashMap<>();
 
         if (jdbcTemplate != null && !uids.isEmpty()) {
-            // Load expenses breakdown & daily sums in batch queries instead of per-day N+1 queries
-            double perDayExpensesTotal = 0.0;
-            for (String uid : uids) {
-                List<Object[]> expensesList = kharchrepository.findExpensesAndNotes("", uid);
+            // Load expenses breakdown & daily sums in batch queries for the requested date range
+            Map<String, Double> expensesByDate = new HashMap<>();
+            List<Object[]> expensesList = kharchrepository.getExpenseSummaryForUsers(startDate, endDate, uids);
+            if (expensesList != null) {
                 for (Object[] expObj : expensesList) {
-                    if (expObj.length >= 2) {
-                        String category = String.valueOf(expObj[0]);
-                        double val = 0;
-                        try {
-                            val = Double.parseDouble(String.valueOf(expObj[1]));
-                        } catch (Exception e) {}
+                    if (expObj != null && expObj.length >= 3) {
+                        String expDate = expObj[0] != null ? String.valueOf(expObj[0]) : null;
+                        String category = expObj[1] != null ? String.valueOf(expObj[1]) : "Other";
+                        double val = (expObj[2] instanceof Number) ? ((Number) expObj[2]).doubleValue() : 0.0;
                         expenseBreakdownMap.put(category, expenseBreakdownMap.getOrDefault(category, 0.0) + val);
-                        perDayExpensesTotal += val;
+                        if (expDate != null) {
+                            expensesByDate.put(expDate, expensesByDate.getOrDefault(expDate, 0.0) + val);
+                        }
                     }
                 }
             }
@@ -665,7 +665,7 @@ public class FinancialReportController {
                     String currDate = sdf.format(c.getTime());
                     double profit = salesByDate.getOrDefault(currDate, 0.0)
                             - purchasesByDate.getOrDefault(currDate, 0.0)
-                            - perDayExpensesTotal;
+                            - expensesByDate.getOrDefault(currDate, 0.0);
                     dailyProfitMap.put(currDate, dailyProfitMap.getOrDefault(currDate, 0.0) + profit);
                     c.add(Calendar.DATE, 1);
                 }
@@ -683,16 +683,20 @@ public class FinancialReportController {
             }
         } else {
             for (String uid : uids) {
-                // Expenses breakdown
-                List<Object[]> expensesList = kharchrepository.findExpensesAndNotes("", uid);
-                for (Object[] expObj : expensesList) {
-                    if (expObj.length >= 2) {
-                        String category = String.valueOf(expObj[0]);
-                        double val = 0;
-                        try {
-                            val = Double.parseDouble(String.valueOf(expObj[1]));
-                        } catch (Exception e) {}
-                        expenseBreakdownMap.put(category, expenseBreakdownMap.getOrDefault(category, 0.0) + val);
+                // Expenses breakdown for the selected date range
+                Map<String, Double> expensesByDate = new HashMap<>();
+                List<Object[]> expensesList = kharchrepository.getExpenseSummary(startDate, endDate, uid);
+                if (expensesList != null) {
+                    for (Object[] expObj : expensesList) {
+                        if (expObj != null && expObj.length >= 3) {
+                            String expDate = expObj[0] != null ? String.valueOf(expObj[0]) : null;
+                            String category = expObj[1] != null ? String.valueOf(expObj[1]) : "Other";
+                            double val = (expObj[2] instanceof Number) ? ((Number) expObj[2]).doubleValue() : 0.0;
+                            expenseBreakdownMap.put(category, expenseBreakdownMap.getOrDefault(category, 0.0) + val);
+                            if (expDate != null) {
+                                expensesByDate.put(expDate, expensesByDate.getOrDefault(expDate, 0.0) + val);
+                            }
+                        }
                     }
                 }
 
@@ -703,12 +707,12 @@ public class FinancialReportController {
                     Date end = sdf.parse(endDate);
                     Calendar c = Calendar.getInstance();
                     c.setTime(start);
-                    double expenses = getExpensesForUser(uid, startDate, endDate);
                     while (!c.getTime().after(end)) {
                         String currDate = sdf.format(c.getTime());
                         double sales = getSalesForUser(uid, currDate, currDate);
                         double purchases = getPurchasesForUser(uid, currDate, currDate);
-                        double profit = sales - purchases - expenses;
+                        double dayExpenses = expensesByDate.getOrDefault(currDate, 0.0);
+                        double profit = sales - purchases - dayExpenses;
                         dailyProfitMap.put(currDate, dailyProfitMap.getOrDefault(currDate, 0.0) + profit);
                         c.add(Calendar.DATE, 1);
                     }
@@ -793,12 +797,18 @@ public class FinancialReportController {
     private double getExpensesForUser(String userId, String startDate, String endDate) {
         double val = 0;
         try {
-            List<Object[]> list = kharchrepository.findExpensesAndNotes("", userId);
-            for (Object[] obj : list) {
-                if (obj.length >= 2) {
-                    try {
-                        val += Double.parseDouble(String.valueOf(obj[1]));
-                    } catch (Exception e) {}
+            List<Object[]> list = kharchrepository.getExpenseSummary(startDate, endDate, userId);
+            if (list != null) {
+                for (Object[] obj : list) {
+                    if (obj != null && obj.length >= 3 && obj[2] != null) {
+                        if (obj[2] instanceof Number) {
+                            val += ((Number) obj[2]).doubleValue();
+                        } else {
+                            try {
+                                val += Double.parseDouble(String.valueOf(obj[2]));
+                            } catch (Exception ignored) {}
+                        }
+                    }
                 }
             }
         } catch (Exception e) {}

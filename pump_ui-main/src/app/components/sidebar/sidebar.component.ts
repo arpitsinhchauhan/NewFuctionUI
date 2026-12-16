@@ -163,7 +163,7 @@ export class SidebarComponent implements OnInit {
             { path: '/company-master', title: 'Company Master', icon: 'business' },
             { path: '/User', title: 'User Master', icon: 'supervised_user_circle' },
             { path: '/database-management', title: 'Database Management', icon: 'storage' },
-            { path: '/financial-reports', title: 'Financial Suite', icon: 'account_balance_wallet' },
+            { path: '/day-closing', title: 'Day Closing (EOD)', icon: 'lock_clock' },
             { path: '/Report', title: 'Reports', icon: 'picture_as_pdf' },
             { path: '/settings', title: 'Settings', icon: 'settings' }
           ]
@@ -202,7 +202,7 @@ export class SidebarComponent implements OnInit {
         items: [
           { path: '/Kharch', title: 'Expend', icon: 'attach_money' },
           { path: '/customer', title: 'Customer Ledger', icon: 'contacts_product' },
-          ...(currentRole !== 'PUMP_MANAGER' && currentRole !== 'user' ? [{ path: '/financial-reports', title: 'Financial Suite', icon: 'account_balance_wallet' }] : [])
+          { path: '/day-closing', title: 'Day Closing (EOD)', icon: 'lock_clock' }
         ]
       });
 

@@ -674,7 +674,7 @@
           </thead>
           <tbody>
             <tr *ngFor="let rec of shiftReportData">
-              <td class="cell-strong">{{ rec.operator }}</td>
+              <td class="cell-strong">{{ rec.operator || rec.employeeName || 'Operator' }}</td>
               <td><span class="erp-pill erp-pill-indigo">{{ rec.shift }}</span></td>
               <td>
                 <span class="erp-fuel-tag"

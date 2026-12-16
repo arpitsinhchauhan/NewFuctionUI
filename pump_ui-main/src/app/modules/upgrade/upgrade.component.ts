@@ -18,7 +18,6 @@ export class UpgradeComponent implements OnInit {
     // });
   }
   ngOnInit(): void {
-    throw new Error('Method not implemented.');
   }
 
   currentRating: number = 0;
@@ -41,13 +40,15 @@ export class UpgradeComponent implements OnInit {
       return;
     }
     data.rating = this.currentRating;
-    this.user.feedback(data).subscribe((res) => { });
-    console.info(data);
-    if (data) {
-      // this.notificationService.showNotification('Thanks user for your Feedback...');
-      this.notificationService.failure('Thanks user for your Feedback...');
-    }
-    location.reload();
+    this.user.feedback(data).subscribe({
+      next: () => {
+        this.notificationService.success('Thanks user for your Feedback...');
+      },
+      error: (err) => {
+        console.error('Feedback error:', err);
+        this.notificationService.failure('Failed to submit feedback.');
+      }
+    });
   }
 
 

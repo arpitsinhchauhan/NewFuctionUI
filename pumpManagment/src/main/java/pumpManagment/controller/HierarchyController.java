@@ -93,9 +93,14 @@ public class HierarchyController {
     @GetMapping("/employees/manager/{managerId}")
     public ResponseEntity<List<DAOUser>> getEmployeesByManager(@PathVariable("managerId") Long managerId) {
         DAOUser currentUser = getAuthenticatedUser();
-        if (currentUser != null && ("PUMP_MANAGER".equalsIgnoreCase(currentUser.getRole()) || "user".equalsIgnoreCase(currentUser.getRole()))) {
-            if (!currentUser.getId().equals(managerId)) {
+        if (currentUser != null) {
+            if ("EMPLOYEE".equalsIgnoreCase(currentUser.getRole())) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            }
+            if ("PUMP_MANAGER".equalsIgnoreCase(currentUser.getRole()) || "user".equalsIgnoreCase(currentUser.getRole())) {
+                if (!currentUser.getId().equals(managerId)) {
+                    return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+                }
             }
         }
         List<DAOUser> employees = userRepository.findByManagerIdAndRole(managerId, "EMPLOYEE");
@@ -495,15 +500,17 @@ public class HierarchyController {
         DailyReport existingReport = existingReportOpt.get();
 
         if (currentUser != null) {
+            Long effPumpId = resolveEffectivePumpId(currentUser, null);
             if ("EMPLOYEE".equalsIgnoreCase(currentUser.getRole())) {
                 // Ownership check
-                if (!currentUser.getId().equals(existingReport.getEmployeeId()) || !currentUser.getPumpId().equals(existingReport.getPumpId())) {
+                if (!currentUser.getId().equals(existingReport.getEmployeeId())
+                        || (existingReport.getPumpId() != null && !effPumpId.equals(existingReport.getPumpId()))) {
                     return ResponseEntity.status(HttpStatus.FORBIDDEN)
                             .body("Access denied: You can only edit your own daily reports.");
                 }
                 // Employee cannot modify ownership fields (employeeId, pumpId, managerId, createdBy)
             } else if ("PUMP_MANAGER".equalsIgnoreCase(currentUser.getRole()) || "user".equalsIgnoreCase(currentUser.getRole())) {
-                if (!currentUser.getPumpId().equals(existingReport.getPumpId())) {
+                if (existingReport.getPumpId() != null && !effPumpId.equals(existingReport.getPumpId())) {
                     return ResponseEntity.status(HttpStatus.FORBIDDEN)
                             .body("Access denied: You can only edit reports from your pump.");
                 }
@@ -537,13 +544,15 @@ public class HierarchyController {
         DailyReport existingReport = existingReportOpt.get();
 
         if (currentUser != null) {
+            Long effPumpId = resolveEffectivePumpId(currentUser, null);
             if ("EMPLOYEE".equalsIgnoreCase(currentUser.getRole())) {
-                if (!currentUser.getId().equals(existingReport.getEmployeeId()) || !currentUser.getPumpId().equals(existingReport.getPumpId())) {
+                if (!currentUser.getId().equals(existingReport.getEmployeeId())
+                        || (existingReport.getPumpId() != null && !effPumpId.equals(existingReport.getPumpId()))) {
                     return ResponseEntity.status(HttpStatus.FORBIDDEN)
                             .body("Access denied: You can only delete your own daily reports.");
                 }
             } else if ("PUMP_MANAGER".equalsIgnoreCase(currentUser.getRole()) || "user".equalsIgnoreCase(currentUser.getRole())) {
-                if (!currentUser.getPumpId().equals(existingReport.getPumpId())) {
+                if (existingReport.getPumpId() != null && !effPumpId.equals(existingReport.getPumpId())) {
                     return ResponseEntity.status(HttpStatus.FORBIDDEN)
                             .body("Access denied: You can only delete reports from your pump.");
                 }

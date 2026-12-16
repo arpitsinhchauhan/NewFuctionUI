@@ -46,10 +46,10 @@ export class NotificationsComponent implements OnInit {
   }
 
   imageData(imageData: any) {
-    throw new Error('Method not implemented.');
+    return imageData;
   }
   bin2string(imgData: any) {
-    throw new Error('Method not implemented.');
+    return imgData ? String(imgData) : '';
   }
 
 
@@ -64,7 +64,6 @@ export class NotificationsComponent implements OnInit {
         this.imageUrls.push(e.target.result as string);
       };
       reader.readAsDataURL(files[i]);
-      alert("Img Upload");
     }
   }
 
@@ -86,7 +85,6 @@ export class NotificationsComponent implements OnInit {
       .subscribe(
         (response) => {
           // Handle the response from the server if needed
-          alert('View Images......');
         },
         (error) => {
           console.error('Error uploading files:', error);

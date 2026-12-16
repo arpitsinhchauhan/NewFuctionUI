@@ -92,8 +92,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
   realMeterSummary: any = null;
 
   currentTankStocks: any[] = [];
+  fuelTotals: any[] = [];
   isLoadingTankStock: boolean = false;
   lowStockAlerts: any[] = [];
+  tankerAlerts: any[] = [];
   tankStockDate: string = '';
 
 
@@ -311,7 +313,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.getDailytotal();
     this.getCurrentmonthtotal();
     this.getCurrentyear();
-    this.getPiechartValue();
     this.getDailyReports();
     this.updatePieChart(); // Initial render with 0s
     this.loadCurrentTankStock();
@@ -384,9 +385,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.showDieselPumpsCount = data.diesel_nozzle;
           this.showXpPetrolCount = data.xp_petrol_nozzle;
           this.showPowerDieselCount = data.powe_diesel_nozzle;
+          this.xp_petrol_nozzle = Number(data.xp_petrol_nozzle) || 0;
+          this.powe_diesel_nozzle = Number(data.powe_diesel_nozzle) || 0;
         }
 
         this.updatePieChart();
+        this.getPiechartValue();
       },
       error: (err) => console.error('Critical error in Dashboard data fetching', err)
     });
@@ -426,8 +430,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.isLoadingTankStock = false;
         this.currentTankStocks = res || [];
         this.lowStockAlerts = this.currentTankStocks.filter(
-          t => t.lowStock || t.status === 'LOW' || t.status === 'CRITICAL'
+          t => t.lowStock || t.needsTanker || t.dataInconsistent ||
+               t.status === 'WARNING' || t.status === 'LOW' || t.status === 'CRITICAL' ||
+               t.status === 'EXCEEDED' || t.status === 'DATA_INCONSISTENT'
         );
+        this.tankerAlerts = this.currentTankStocks.filter(t => t.needsTanker);
+        this.computeFuelTotals();
         if (showToast) {
           this.notificationService.success('Tank stocks updated successfully.');
         }
@@ -470,6 +478,54 @@ export class DashboardComponent implements OnInit, OnDestroy {
       if (res) {
         this.loadCurrentTankStock(true);
       }
+    });
+  }
+
+  private computeFuelTotals(): void {
+    const groups: { [key: string]: any } = {};
+    for (const tank of this.currentTankStocks) {
+      const ft = (tank.fuelType || 'petrol').toLowerCase();
+      if (!groups[ft]) {
+        groups[ft] = {
+          fuelType: ft,
+          label: tank.label || ft.toUpperCase(),
+          tankCount: 0,
+          currentStock: 0,
+          capacity: 0,
+          availableSpace: 0,
+          recommendedRefillQuantity: 0,
+          hasIssue: false,
+          hasCritical: false,
+          hasWarning: false
+        };
+      }
+      const g = groups[ft];
+      const stock = Number(tank.currentStock) || 0;
+      const cap = Number(tank.capacity) || 0;
+      g.tankCount += 1;
+      g.currentStock += stock;
+      g.capacity += cap;
+      g.availableSpace += stock <= 0 ? cap : Math.max(0, Math.min(cap, cap - stock));
+      g.recommendedRefillQuantity += Number(tank.recommendedRefillQuantity) || 0;
+      if (tank.dataInconsistent || stock < 0 || stock > cap) g.hasIssue = true;
+      if (tank.status === 'CRITICAL') g.hasCritical = true;
+      if (tank.status === 'WARNING') g.hasWarning = true;
+    }
+
+    this.fuelTotals = Object.values(groups).map((g: any) => {
+      const pct = g.capacity > 0 ? Math.min(100, Math.max(0, Math.round((g.currentStock / g.capacity) * 100))) : 0;
+      const status = g.hasIssue ? 'VALIDATION WARNING'
+        : g.hasCritical ? 'CRITICAL'
+        : g.hasWarning ? 'WARNING'
+        : 'NORMAL';
+      return {
+        ...g,
+        currentStock: Math.round(g.currentStock * 100) / 100,
+        availableSpace: Math.max(0, Math.min(g.capacity, Math.round(g.availableSpace * 100) / 100)),
+        recommendedRefillQuantity: Math.max(0, Math.min(g.capacity, Math.round(g.recommendedRefillQuantity * 100) / 100)),
+        percentage: pct,
+        status
+      };
     });
   }
 

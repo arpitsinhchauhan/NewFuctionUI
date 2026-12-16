@@ -228,20 +228,27 @@
   <!-- CURRENT TANK STOCK / LIVE MONITORING SECTION      -->
   <!-- ================================================= -->
   <div class="tank-section-container">
-    <!-- Low Stock Alert Banner (Dynamic) -->
+    <!-- Low Stock & Tanker Refill Monitoring Banner (Dynamic) -->
     <div class="low-stock-alert-banner mb-3 shadow-sm" *ngIf="lowStockAlerts.length > 0">
       <div class="alert-icon-wrap">
         <mat-icon>warning</mat-icon>
       </div>
       <div class="flex-grow-1">
-        <h6 class="m-0 font-weight-bold text-dark">Low Fuel Stock Alert</h6>
-        <div class="d-flex flex-wrap align-items-center mt-1">
+        <h6 class="m-0 font-weight-bold text-dark">Low Stock &amp; Tanker Refill Monitoring</h6>
+        <div class="d-flex flex-wrap align-items-center mt-1" style="gap: 6px;">
           <span *ngFor="let alert of lowStockAlerts"
                 class="alert-pill"
-                [ngClass]="alert.status === 'CRITICAL' ? 'alert-pill-danger' : 'alert-pill-warning'">
-            <strong>{{ alert.label || alert.tankName }}:</strong>
-            {{ alert.currentStock | number:'1.0-0' }} L ({{ alert.percentage | number:'1.0-0' }}%)
-            — {{ alert.status === 'CRITICAL' ? 'Critical Level!' : 'Below Minimum Threshold' }}
+                [ngClass]="(alert.status === 'CRITICAL' || alert.status === 'EXCEEDED' || alert.status === 'DATA_INCONSISTENT') ? 'alert-pill-danger' : 'alert-pill-warning'">
+            <strong>{{ alert.tankName || alert.label }}:</strong>
+            {{ alert.currentStock | number:'1.0-0' }} L
+            ({{ (alert.percentage < 0 ? 0 : (alert.percentage > 100 ? 100 : alert.percentage)) | number:'1.0-0' }}%)
+            — {{ alert.statusLabel || alert.status }}
+            <ng-container *ngIf="alert.needsTanker && alert.recommendedRefillQuantity > 0">
+              | Needs Tanker: Rec. Refill {{ alert.recommendedRefillQuantity | number:'1.0-0' }} L
+            </ng-container>
+            <ng-container *ngIf="alert.lastDeliveryDate">
+              | Last Tanker: {{ alert.lastDeliveryDate }} ({{ (alert.lastDeliveryQuantity || 0) | number:'1.0-0' }} L)
+            </ng-container>
           </span>
         </div>
       </div>
@@ -273,6 +280,29 @@
           <mat-icon style="font-size:16px; margin-right:4px;" [class.spinning]="isLoadingTankStock">refresh</mat-icon>
           {{ isLoadingTankStock ? 'Refreshing...' : 'Live Sync' }}
         </button>
+      </div>
+    </div>
+
+    <!-- Overall Fuel Totals Bar (Aggregated Independently Across Physical Tanks) -->
+    <div class="row mb-3" *ngIf="fuelTotals.length > 0">
+      <div *ngFor="let ft of fuelTotals" class="col-xl-3 col-lg-6 col-md-6 col-12 mb-2">
+        <div class="p-3 rounded border bg-white shadow-sm d-flex justify-content-between align-items-center">
+          <div>
+            <small class="text-muted font-weight-bold text-uppercase d-block">
+              {{ ft.label }} Total ({{ ft.tankCount }} {{ ft.tankCount === 1 ? 'Tank' : 'Tanks' }})
+            </small>
+            <div class="font-weight-bold" style="font-size: 18px;"
+                 [ngClass]="ft.status === 'NORMAL' ? 'text-success' : (ft.status === 'WARNING' ? 'text-warning' : 'text-danger')">
+              {{ ft.currentStock | number:'1.0-0' }} L
+              <small class="text-muted font-weight-normal">/ {{ ft.capacity | number:'1.0-0' }} L</small>
+            </div>
+            <small class="text-muted">Available Space: {{ ft.availableSpace | number:'1.0-0' }} L ({{ ft.percentage }}%)</small>
+          </div>
+          <span class="badge px-2 py-1"
+                [ngClass]="ft.status === 'NORMAL' ? 'badge-success' : (ft.status === 'WARNING' ? 'badge-warning' : 'badge-danger')">
+            {{ ft.status }}
+          </span>
+        </div>
       </div>
     </div>
 

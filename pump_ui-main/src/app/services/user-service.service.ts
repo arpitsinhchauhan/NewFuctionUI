@@ -1061,6 +1061,11 @@ export class UserServiceService {
     return this.http.post<any>(API_TANK_CONFIG, config);
   }
 
+  deactivateTankConfig(id: number, userId: string): Observable<any> {
+    const params = new HttpParams().set('userId', userId);
+    return this.http.post<any>(`${API_TANK_CONFIG}/${id}/deactivate`, {}, { params });
+  }
+
   getDashboardDistribution(userId: string): Observable<any> {
     const params = new HttpParams().set('userId', userId);
     return this.http.get<any>(API_DASHBOARD_DISTRIBUTION, { params });

@@ -107,9 +107,14 @@ public class TenantRoutingFilter extends OncePerRequestFilter {
                 || u.endsWith("/close-connection")
                 || u.contains("/adduser")
                 || u.contains("/createmanager")
+                || u.contains("/createemployee")
                 || u.contains("/userlist")
+                || u.contains("/alluser")
                 || u.contains("/updateusermaster")
-                || u.contains("/deleteuser");
+                || u.contains("/deleteuser")
+                || u.contains("/forgotpassword")
+                || u.contains("/changepassword")
+                || u.contains("/pumps");
     }
 
     private String extractJwtFromRequest(HttpServletRequest request) {

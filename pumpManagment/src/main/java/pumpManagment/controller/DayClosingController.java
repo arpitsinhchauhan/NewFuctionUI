@@ -3,8 +3,11 @@ package pumpManagment.controller;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import pumpManagment.Entity.*;
+import pumpManagment.model.DAOUser;
 import pumpManagment.repository.*;
 
 import javax.servlet.http.HttpServletRequest;
@@ -44,6 +47,9 @@ public class DayClosingController {
 
     @Autowired
     private jamabakiRepository jamabakiRepository;
+
+    @Autowired
+    private OilSellRepository oilSellRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -183,6 +189,30 @@ public class DayClosingController {
                 }
             }
         }
+        if (metersValid) {
+            for (xpPetrol x : xps) {
+                double openM = parseDoubleSafe(x.getOpen_meter());
+                double closeM = parseDoubleSafe(x.getClose_meter());
+                double testing = parseDoubleSafe(x.getTesting());
+                if (closeM < openM || testing < 0) {
+                    metersValid = false;
+                    meterErrorMsg = "Invalid meter readings found on XP Petrol pump: " + x.getPump();
+                    break;
+                }
+            }
+        }
+        if (metersValid) {
+            for (powerDiesel pd : powers) {
+                double openM = parseDoubleSafe(pd.getOpen_meter());
+                double closeM = parseDoubleSafe(pd.getClose_meter());
+                double testing = parseDoubleSafe(pd.getTesting());
+                if (closeM < openM || testing < 0) {
+                    metersValid = false;
+                    meterErrorMsg = "Invalid meter readings found on Power Diesel pump: " + pd.getPump();
+                    break;
+                }
+            }
+        }
 
         if (!metersValid) canClose = false;
         Map<String, Object> checkMeters = new HashMap<>();
@@ -243,23 +273,37 @@ public class DayClosingController {
 
         for (PetrolSell p : petrols) {
             fuelSalesTotal += parseDoubleSafe(p.getTotal_sell());
-            netSalesLtrTotal += parseDoubleSafe(p.getTotal());
+            double net = parseDoubleSafe(p.getPetrol_ltr());
+            netSalesLtrTotal += net > 0 ? net : Math.max(0.0, parseDoubleSafe(p.getTotal()) - parseDoubleSafe(p.getTesting()));
             testingTotal += parseDoubleSafe(p.getTesting());
         }
         for (Dieselsell d : diesels) {
             fuelSalesTotal += parseDoubleSafe(d.getTotal_sell());
-            netSalesLtrTotal += parseDoubleSafe(d.getTotal());
+            double net = parseDoubleSafe(d.getDiesel_ltr());
+            netSalesLtrTotal += net > 0 ? net : Math.max(0.0, parseDoubleSafe(d.getTotal()) - parseDoubleSafe(d.getTesting()));
             testingTotal += parseDoubleSafe(d.getTesting());
         }
         for (xpPetrol x : xps) {
             fuelSalesTotal += parseDoubleSafe(x.getTotal_sell());
-            netSalesLtrTotal += parseDoubleSafe(x.getTotal());
+            double net = parseDoubleSafe(x.getXppetrol_ltr());
+            netSalesLtrTotal += net > 0 ? net : Math.max(0.0, parseDoubleSafe(x.getTotal()) - parseDoubleSafe(x.getTesting()));
             testingTotal += parseDoubleSafe(x.getTesting());
         }
         for (powerDiesel pd : powers) {
             fuelSalesTotal += parseDoubleSafe(pd.getTotal_sell());
-            netSalesLtrTotal += parseDoubleSafe(pd.getTotal());
+            double net = parseDoubleSafe(pd.getPowerdiesel_ltr());
+            netSalesLtrTotal += net > 0 ? net : Math.max(0.0, parseDoubleSafe(pd.getTotal()) - parseDoubleSafe(pd.getTesting()));
             testingTotal += parseDoubleSafe(pd.getTesting());
+        }
+
+        double oilSalesTotal = 0.0;
+        if (oilSellRepository != null) {
+            List<Double> oilSums = oilSellRepository.findOilsellSumByDate(date, userId);
+            if (oilSums != null) {
+                for (Double s : oilSums) {
+                    if (s != null) oilSalesTotal += s;
+                }
+            }
         }
 
         double expensesTotal = 0.0;
@@ -284,7 +328,8 @@ public class DayClosingController {
             creditSalesTotal += jb.getBaki();
         }
 
-        double netCollectionTotal = fuelSalesTotal - expensesTotal;
+        double totalSalesWithOil = fuelSalesTotal + oilSalesTotal;
+        double netCollectionTotal = totalSalesWithOil - expensesTotal;
 
         DayClosing dayClosing = dayClosingRepository.findByBusinessDateAndUserId(date, userId)
                 .orElse(new DayClosing());
@@ -294,11 +339,12 @@ public class DayClosingController {
         dayClosing.setStatus("CLOSED");
         dayClosing.setOpeningCash(openingCash);
         dayClosing.setFuelSales(fuelSalesTotal);
+        dayClosing.setOilSales(oilSalesTotal);
         dayClosing.setExpenses(expensesTotal);
         dayClosing.setUpiCollection(upiTotal);
         dayClosing.setCardCollection(cardTotal);
         dayClosing.setCreditSales(creditSalesTotal);
-        dayClosing.setTotalSales(fuelSalesTotal);
+        dayClosing.setTotalSales(totalSalesWithOil);
         dayClosing.setNetCollection(netCollectionTotal);
         dayClosing.setTotalTesting(testingTotal);
         dayClosing.setNetSalesLtr(netSalesLtrTotal);
@@ -328,11 +374,23 @@ public class DayClosingController {
     public ResponseEntity<ApiResponse> reopenDay(
             @RequestBody Map<String, Object> payload,
             HttpServletRequest request) {
-        String date = (String) payload.get("businessDate");
-        String userId = (String) payload.get("userId");
-        String adminUsername = (String) payload.get("adminUsername");
-        String reason = (String) payload.get("reason");
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
+            DAOUser caller = userRepository.findByUsername(auth.getName());
+            if (caller != null && "EMPLOYEE".equalsIgnoreCase(caller.getRole())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(new ApiResponse("Employees are not authorized to reopen a closed business day."));
+            }
+        }
 
+        String date = payload.get("businessDate") != null ? String.valueOf(payload.get("businessDate")).trim() : null;
+        String userId = payload.get("userId") != null ? String.valueOf(payload.get("userId")).trim() : null;
+        String adminUsername = payload.get("adminUsername") != null ? String.valueOf(payload.get("adminUsername")) : null;
+        String reason = payload.get("reason") != null ? String.valueOf(payload.get("reason")) : null;
+
+        if (date == null || date.isEmpty() || userId == null || userId.isEmpty()) {
+            return ResponseEntity.badRequest().body(new ApiResponse("Business Date and User ID are required."));
+        }
         if (reason == null || reason.trim().isEmpty()) {
             return ResponseEntity.badRequest().body(new ApiResponse("Reason is mandatory for reopening a closed business day."));
         }

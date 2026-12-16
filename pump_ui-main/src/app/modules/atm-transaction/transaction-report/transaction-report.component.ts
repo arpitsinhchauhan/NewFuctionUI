@@ -70,12 +70,17 @@ export class TransactionReportComponent implements OnInit {
 
     // Send data to backend
     this.http.post<any>(API_ATMSELL_ADD, data)
-      .subscribe(response => {
-        // const responseData = response.expenses;
-        this.notificationService.success('Atm data succefully add.');
-        this.purchaDipStockseDetails.date = null;
-        this.row = [];
-        this.dialogRef.close();
+      .subscribe({
+        next: () => {
+          this.notificationService.success('Atm data succefully add.');
+          this.purchaDipStockseDetails.date = null;
+          this.row = [];
+          this.dialogRef.close({ isReload: true });
+        },
+        error: (err) => {
+          console.error('Error adding ATM transaction:', err);
+          this.notificationService.failure('Failed to add ATM data.');
+        }
       });
   }
 
@@ -84,7 +89,7 @@ export class TransactionReportComponent implements OnInit {
       return false;
     }
     for (let item of this.row) {
-      if (!item.id || !item.name || item.amount == null || !item.transaction) {
+      if (!item.name || item.amount === '' || item.amount == null || isNaN(Number(item.amount)) || !item.transaction) {
         return false;
       }
     }
@@ -102,7 +107,7 @@ export class TransactionReportComponent implements OnInit {
       this.lastRowId++;
       this.userId = localStorage.getItem('userId');
       // this.row.push({ id: '', date: this.purchaDipStockseDetails.date, notes: '', price: '' });
-      const newRow = { id: this.lastRowId, date: this.purchaDipStockseDetails.date, name: '', amount: '', transaction: '', userId: this.userId };
+      const newRow = { id: null, date: this.purchaDipStockseDetails.date, name: '', amount: '', transaction: '', userId: this.userId };
       this.row.push(newRow);
     } else {
       this.notificationService.failure('Please fill in all the required fields before adding a new row.');
@@ -131,7 +136,7 @@ export class TransactionReportComponent implements OnInit {
   totalPrice() {
     let sum = 0;
     this.row.forEach(item => {
-      sum += parseInt(item.amount || '0', 10);
+      sum += parseFloat(item.amount || '0') || 0;
     });
     return sum;
   }

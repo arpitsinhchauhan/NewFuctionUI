@@ -95,7 +95,7 @@ export class PetrolSellReportComponent implements OnInit {
   }
 
   totalPrice() {
-    return this.row.reduce((acc, item) => acc + (parseFloat(item.total_sell) || 0), 0);
+    return this.row.slice(0, this.selectedNumber).reduce((acc, item) => acc + (parseFloat(item.total_sell) || 0), 0);
   }
   validateData(): boolean {
     if (!this.purchaDipStockseDetails.date) {
@@ -114,6 +114,16 @@ export class PetrolSellReportComponent implements OnInit {
   
       if (!item.pump) {
         this.notificationService.failure('Petrol nozzle field is required.');
+        return false;
+      }
+
+      if (Number(item.close_meter) < Number(item.open_meter)) {
+        this.notificationService.failure('Close meter cannot be less than Open meter.');
+        return false;
+      }
+
+      if (Number(item.testing) < 0 || Number(item.rate) <= 0) {
+        this.notificationService.failure('Testing must be >= 0 and Rate must be > 0.');
         return false;
       }
     }

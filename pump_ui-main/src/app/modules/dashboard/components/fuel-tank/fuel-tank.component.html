@@ -139,11 +139,11 @@
         <g *ngIf="percentage > 0">
           <!-- Main Liquid Volume -->
           <path [attr.d]="liquidPath"
-                [attr.fill]="effectiveStatus === 'CRITICAL' ? 'url(#liquidRedGrad)' : (effectiveStatus === 'WARNING' ? 'url(#liquidOrangeGrad)' : (effectiveStatus === 'FULL' ? 'url(#liquidBlueGrad)' : 'url(#liquidGreenGrad)'))" />
+                [attr.fill]="(effectiveStatus === 'CRITICAL' || effectiveStatus === 'DATA_INCONSISTENT' || effectiveStatus === 'EXCEEDED') ? 'url(#liquidRedGrad)' : (effectiveStatus === 'WARNING' ? 'url(#liquidOrangeGrad)' : (effectiveStatus === 'FULL' ? 'url(#liquidBlueGrad)' : 'url(#liquidGreenGrad)'))" />
 
           <!-- Top 3D Elliptical Meniscus Surface -->
           <ellipse cx="80" [attr.cy]="liquidTopY" rx="54.5" ry="9"
-                   [attr.fill]="effectiveStatus === 'CRITICAL' ? 'url(#liquidRedSurface)' : (effectiveStatus === 'WARNING' ? 'url(#liquidOrangeSurface)' : (effectiveStatus === 'FULL' ? 'url(#liquidBlueSurface)' : 'url(#liquidGreenSurface)'))"
+                   [attr.fill]="(effectiveStatus === 'CRITICAL' || effectiveStatus === 'DATA_INCONSISTENT' || effectiveStatus === 'EXCEEDED') ? 'url(#liquidRedSurface)' : (effectiveStatus === 'WARNING' ? 'url(#liquidOrangeSurface)' : (effectiveStatus === 'FULL' ? 'url(#liquidBlueSurface)' : 'url(#liquidGreenSurface)'))"
                    stroke="rgba(255,255,255,0.45)" stroke-width="0.8" />
 
           <!-- Vertical Gloss Highlight Reflection on Liquid -->
@@ -207,13 +207,35 @@
       </div>
 
       <!-- 5. Available Space -->
-      <div class="detail-row d-flex justify-content-between align-items-center">
+      <div class="detail-row d-flex justify-content-between align-items-center mb-2">
         <span class="detail-label">Available Space:</span>
         <span class="detail-val text-dark font-weight-bold">
           {{ availableSpace | number:'1.0-0' }} L
         </span>
       </div>
+
+      <!-- 6. Last Tanker Delivery -->
+      <div class="detail-row d-flex justify-content-between align-items-center mb-1" *ngIf="lastDeliveryDate">
+        <span class="detail-label">Last Tanker:</span>
+        <span class="detail-val text-secondary" style="font-size: 12px;">
+          {{ lastDeliveryDate }} ({{ (lastDeliveryQuantity || 0) | number:'1.0-0' }} L)
+        </span>
+      </div>
+
+      <!-- 7. Recommended Tanker Refill -->
+      <div class="detail-row d-flex justify-content-between align-items-center" *ngIf="needsTanker && recommendedRefillQuantity > 0">
+        <span class="detail-label text-danger">Rec. Refill:</span>
+        <span class="detail-val val-critical" style="font-size: 13px;">
+          {{ recommendedRefillQuantity | number:'1.0-0' }} L
+        </span>
+      </div>
     </div>
+  </div>
+
+  <!-- Data Validation Warning Strip -->
+  <div *ngIf="isDataInconsistent" class="alert alert-danger py-1 px-2 mt-2 mb-0 small d-flex align-items-center gap-1" style="font-size: 11px;">
+    <mat-icon style="font-size: 15px; width: 15px; height: 15px;">error_outline</mat-icon>
+    <span>{{ validationMessage }}</span>
   </div>
 
   <!-- Card Footer: View Full Breakdown & Arrow -->

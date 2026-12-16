@@ -388,8 +388,8 @@ public class MyReportGenerator implements ProfitLossService {
                             creditBalance += Optional.ofNullable(loclcreditRepository.sumBalanceNative(startDate, endDate, uid)).orElse(0.0);
                             oilPurchase += Optional.ofNullable(oilPurchaseRepository.findOilTotalPurchase(startDate, endDate, uid)).orElse(0.0);
                             oilSell += Optional.ofNullable(oilSellRepository.getTotalOilSellBetweenDates(startDate, endDate, uid)).orElse(0.0);
-                            openOilSell += Optional.ofNullable(oilSellRepository.getTotalOilSellBetweenDates(startDate, endDate, uid)).orElse(0.0);
-                            closeOilSell += Optional.ofNullable(oilSellRepository.getTotalOilSellBetweenDates(startDate, endDate, uid)).orElse(0.0);
+                            openOilSell += Optional.ofNullable(oilPurchaseRepository.findfirstDateAndPrice(startDate, endDate, uid)).orElse(0.0);
+                            closeOilSell += Optional.ofNullable(oilPurchaseRepository.findLastDateAndPrice(startDate, endDate, uid)).orElse(0.0);
                         }
 
                         double petrolOpenRateVal = 0;
@@ -439,12 +439,12 @@ public class MyReportGenerator implements ProfitLossService {
                         totalPetrolAmount = petrolOneDayAgoStcok * petrolRateVal;
                         totalDieselAmount = dieselOneDayAgoStcok * dieselRateVal;
                         totalXpPetrolAmount = xpPetrolOneDayAgoStcok * xpPetrolRateVal;
-                        totalPowerDieselAmount = powerDieselstock * powerDieselRateVal;
+                        totalPowerDieselAmount = powerDieselOneDayAgoStcok * powerDieselRateVal;
 
                         totalOpenPetrolAmount = petrolStock * petrolOpenRateVal;
                         totalOpenDieselAmount = dieselstock * dieselOpenRateVal;
                         totalOpenXpPetrolAmount = xpPetrolStock * xpPetrolOpenRateVal;
-                        totalOpenPowerDieselAmount = powerDieselOneDayAgoStcok * powerDieselOpenRateVal;
+                        totalOpenPowerDieselAmount = powerDieselstock * powerDieselOpenRateVal;
 
                         Double totalStockAndPurchase = totalOpenPetrolAmount + petrolPurchase + dieselPurchase
                                         + totalOpenDieselAmount + totalOpenXpPetrolAmount + xpPetrolPurchase
@@ -484,18 +484,18 @@ public class MyReportGenerator implements ProfitLossService {
                         ctx.setVariable("endDate", toIndianDate(endDate));
                         ctx.setVariable("petrolStock", df.format(totalOpenPetrolAmount));
                         ctx.setVariable("dieselstock", df.format(totalOpenDieselAmount));
-                        ctx.setVariable("petrolPurchase", petrolPurchase);
-                        ctx.setVariable("dieselPurchase", dieselPurchase);
-                        ctx.setVariable("xpPetrolStock", totalOpenXpPetrolAmount);
+                        ctx.setVariable("petrolPurchase", df.format(petrolPurchase));
+                        ctx.setVariable("dieselPurchase", df.format(dieselPurchase));
+                        ctx.setVariable("xpPetrolStock", df.format(totalOpenXpPetrolAmount));
                         ctx.setVariable("powerDieselstock", df.format(totalOpenPowerDieselAmount));
-                        ctx.setVariable("xpPetrolPurchase", xpPetrolPurchase);
-                        ctx.setVariable("powerDieselPurchase", powerDieselPurchase);
+                        ctx.setVariable("xpPetrolPurchase", df.format(xpPetrolPurchase));
+                        ctx.setVariable("powerDieselPurchase", df.format(powerDieselPurchase));
                         ctx.setVariable("totalStockAndPurchase", df.format(totalStockAndPurchase));
 
                         ctx.setVariable("petrolSale", df.format(petrolSale));
                         ctx.setVariable("dieselSale", df.format(dieselSale));
                         ctx.setVariable("xpPetrolSale", df.format(xpPetrolSale));
-                        ctx.setVariable("powerDieselSale", powerDieselSale);
+                        ctx.setVariable("powerDieselSale", df.format(powerDieselSale));
                         ctx.setVariable("closePetrolMeter", df.format(totalPetrolAmount));
                         ctx.setVariable("closedieselMeter", df.format(totalDieselAmount));
                         ctx.setVariable("closeXpPetrolAmount", df.format(totalXpPetrolAmount));
@@ -527,25 +527,14 @@ public class MyReportGenerator implements ProfitLossService {
 
                         byte[] pdfBytes = outputStream.toByteArray();
 
-                        String desktopPath = System.getProperty("user.home") + "/Desktop/Personal/";
-                        String fileName = "Extra_Profit&Loss" + startDate + "to" + endDate + ".pdf";
-                        Path outputPath = Paths.get(desktopPath + fileName);
-
-                        Files.createDirectories(outputPath.getParent());
-
-                        // Write PDF file
-                        Files.write(outputPath, pdfBytes);
-
                         HttpHeaders headers = new HttpHeaders();
                         headers.setContentType(MediaType.APPLICATION_PDF);
                         headers.add("Content-Disposition", "attachment; filename=Extra_Profit&Loss.pdf");
                         return new ResponseEntity<>(pdfBytes, headers, HttpStatus.OK);
-                } catch (IOException ex) {
-                        Logger.getLogger(MyReportGenerator.class.getName()).log(Level.SEVERE, null, ex);
                 } catch (DocumentException ex) {
                         Logger.getLogger(MyReportGenerator.class.getName()).log(Level.SEVERE, null, ex);
                 }
-                return null;
+                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
 
         public static String toIndianDate(String dateStr) {

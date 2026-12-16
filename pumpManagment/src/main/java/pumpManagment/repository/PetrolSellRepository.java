@@ -30,7 +30,7 @@ public interface PetrolSellRepository extends JpaRepository<PetrolSell, Integer>
         // @Query("SELECT SUM(p.petrol_ltr) FROM PetrolSell p WHERE YEAR(p.date) =
         // YEAR(CURDATE()) AND p.userId = :userId")
         // Double findTotalPetrolLtrForCurrentYear(@Param("userId") String userId);
-        @Query(value = "SELECT SUM(p.total_sell) " +
+        @Query(value = "SELECT SUM(p.petrol_ltr) " +
                         "FROM petrolsell p " +
                         "WHERE p.date BETWEEN " +
                         "CASE " +

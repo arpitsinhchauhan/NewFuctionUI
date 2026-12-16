@@ -63,9 +63,12 @@ export class DieselSellReportComponent implements OnInit {
     const testing = parseFloat(item.testing) || 0;
     const rate = parseFloat(item.rate) || 0;
 
-    item.total = closeMeter - openMeter;
-    item.diesel_ltr = item.total - testing;
-    item.total_sell = item.diesel_ltr * rate;
+    const total = closeMeter - openMeter;
+    const dieselLtr = total - testing;
+    const totalSell = dieselLtr * rate;
+    item.total = Number(total.toFixed(2));
+    item.diesel_ltr = Number(dieselLtr.toFixed(2));
+    item.total_sell = Number(totalSell.toFixed(2));
   }
 
   addTable() {
@@ -87,7 +90,7 @@ export class DieselSellReportComponent implements OnInit {
   }
 
   totalPrice() {
-    return this.row.reduce((acc, item) => acc + (parseFloat(item.total_sell) || 0), 0);
+    return this.row.slice(0, this.selectedNumber).reduce((acc, item) => acc + (parseFloat(item.total_sell) || 0), 0);
   }
   validateData(): boolean {
     if (!this.purchaDipStockseDetails.date) {
@@ -106,6 +109,16 @@ export class DieselSellReportComponent implements OnInit {
 
       if (!item.pump) {
         this.notificationService.failure('Diesel nozzle field is required.');
+        return false;
+      }
+
+      if (Number(item.close_meter) < Number(item.open_meter)) {
+        this.notificationService.failure('Close meter cannot be less than Open meter.');
+        return false;
+      }
+
+      if (Number(item.testing) < 0 || Number(item.rate) <= 0) {
+        this.notificationService.failure('Testing must be >= 0 and Rate must be > 0.');
         return false;
       }
     }
