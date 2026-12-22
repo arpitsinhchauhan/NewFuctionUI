@@ -6238,7 +6238,7 @@ public class PurchaseController {
         return Math.round(val * 100.0) / 100.0;
     }
 
-    private double[] computeRowSalesMetrics(String openMeterStr, String closeMeterStr, String testingStr, String totalStr, String ltrStr) {
+    public double[] computeRowSalesMetrics(String openMeterStr, String closeMeterStr, String testingStr, String totalStr, String ltrStr) {
         double openM = parseDoubleSafely(openMeterStr);
         double closeM = parseDoubleSafely(closeMeterStr);
         double testing = Math.max(0.0, parseDoubleSafely(testingStr));

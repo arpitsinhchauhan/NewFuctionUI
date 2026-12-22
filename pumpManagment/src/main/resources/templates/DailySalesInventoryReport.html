@@ -1,0 +1,568 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8" />
+    <title>Daily Sales &amp; Inventory Report</title>
+    <style type="text/css">
+        @page {
+            size: A4 portrait;
+            margin: 10mm 10mm 10mm 10mm;
+        }
+        body {
+            font-family: Helvetica, Arial, sans-serif;
+            font-size: 9.5px;
+            color: #1e293b;
+            margin: 0;
+            padding: 0;
+            background-color: #ffffff;
+        }
+        .header-box {
+            background-color: #0f172a;
+            color: #ffffff;
+            padding: 12px 16px;
+            border-radius: 6px;
+            margin-bottom: 12px;
+        }
+        .header-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .pump-title {
+            font-size: 16px;
+            font-weight: bold;
+            margin: 0;
+            color: #ffffff;
+        }
+        .report-subtitle {
+            font-size: 8.5px;
+            letter-spacing: 0.8px;
+            color: #cbd5e1;
+            margin-top: 3px;
+            text-transform: uppercase;
+        }
+        .date-pill {
+            background-color: #ffffff;
+            color: #0f172a;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-weight: bold;
+            font-size: 10px;
+            display: inline-block;
+        }
+        .section-title {
+            font-size: 11px;
+            font-weight: bold;
+            color: #0f172a;
+            margin: 10px 0 5px 0;
+            padding-left: 6px;
+            border-left: 3px solid #2563eb;
+        }
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 10px;
+            border: 1px solid #e2e8f0;
+        }
+        .data-table th {
+            background-color: #f1f5f9;
+            color: #475569;
+            font-size: 8px;
+            font-weight: bold;
+            text-transform: uppercase;
+            padding: 6px 6px;
+            border-bottom: 1px solid #cbd5e1;
+            text-align: left;
+        }
+        .data-table td {
+            padding: 5px 6px;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 9px;
+            color: #1e293b;
+        }
+        .text-right {
+            text-align: right !important;
+        }
+        .text-center {
+            text-align: center !important;
+        }
+        .bold {
+            font-weight: bold;
+        }
+        .subtotal-row td {
+            background-color: #f8fafc;
+            font-weight: bold;
+            border-top: 1px solid #cbd5e1;
+            border-bottom: 1px solid #cbd5e1;
+        }
+        .nozzle-petrol {
+            color: #1d4ed8;
+            font-weight: bold;
+            background-color: #eff6ff;
+            padding: 2px 5px;
+            border-radius: 3px;
+        }
+        .nozzle-diesel {
+            color: #b45309;
+            font-weight: bold;
+            background-color: #fffbeb;
+            padding: 2px 5px;
+            border-radius: 3px;
+        }
+        .two-col-layout {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 10px;
+        }
+        .two-col-layout td.col-half {
+            width: 49%;
+            vertical-align: top;
+        }
+        .two-col-layout td.col-gap {
+            width: 2%;
+        }
+        .panel-box {
+            border: 1px solid #e2e8f0;
+            border-radius: 5px;
+            padding: 0;
+            margin-bottom: 10px;
+        }
+        .fin-table {
+            width: 100%;
+            border-collapse: collapse;
+            border: 1px solid #e2e8f0;
+        }
+        .fin-table td {
+            padding: 5px 8px;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 9px;
+        }
+        .fin-label {
+            color: #475569;
+        }
+        .fin-val {
+            text-align: right;
+            font-weight: bold;
+        }
+        .val-danger { color: #dc2626; }
+        .val-success { color: #16a34a; }
+        .val-warning { color: #d97706; }
+        .val-info { color: #0284c7; }
+        .expected-cash-row td {
+            background-color: #0f172a;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: bold;
+            padding: 8px 10px;
+        }
+        .remarks-box {
+            border: 1px solid #e2e8f0;
+            background-color: #f8fafc;
+            border-radius: 4px;
+            padding: 6px 8px;
+            margin-top: 6px;
+            font-size: 8.5px;
+            color: #475569;
+        }
+        .page-break {
+            page-break-before: always;
+        }
+        .card-header-green {
+            background-color: #16a34a;
+            color: #ffffff;
+            padding: 7px 10px;
+            font-weight: bold;
+            font-size: 10px;
+        }
+        .card-header-red {
+            background-color: #ef4444;
+            color: #ffffff;
+            padding: 7px 10px;
+            font-weight: bold;
+            font-size: 10px;
+        }
+        .card-header-amber {
+            background-color: #f59e0b;
+            color: #ffffff;
+            padding: 7px 10px;
+            font-weight: bold;
+            font-size: 10px;
+        }
+        .card-header-blue {
+            background-color: #0284c7;
+            color: #ffffff;
+            padding: 7px 10px;
+            font-weight: bold;
+            font-size: 10px;
+        }
+        .empty-note {
+            text-align: center;
+            color: #64748b;
+            font-style: italic;
+            padding: 14px 8px;
+            font-size: 9px;
+        }
+    </style>
+</head>
+<body>
+
+<!-- ==================== PAGE 1 ==================== -->
+<div class="header-box">
+    <table class="header-table">
+        <tr>
+            <td>
+                <div class="pump-title" th:text="${pumpName}">Shree Harsiddhi KSK</div>
+                <div class="report-subtitle">DAILY SALES &amp; INVENTORY REPORT</div>
+            </td>
+            <td class="text-right">
+                <span class="date-pill" th:text="${displayDate}">22/12/2026</span>
+            </td>
+        </tr>
+    </table>
+</div>
+
+<div class="section-title">Fuel Sales Summary</div>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Nozzle Name</th>
+            <th class="text-right">Closing</th>
+            <th class="text-right">Opening</th>
+            <th class="text-right">Testing</th>
+            <th class="text-right">Rate (Rs.)</th>
+            <th class="text-right">Sale</th>
+            <th class="text-right">Net Sales</th>
+            <th class="text-right">Total (Rs.)</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr th:each="row : ${petrolRows}">
+            <td><span class="nozzle-petrol" th:text="${row.pump}">Petrol nozzle 1</span></td>
+            <td class="text-right" th:text="${row.closeMeter}">0</td>
+            <td class="text-right" th:text="${row.openMeter}">0</td>
+            <td class="text-right" th:text="${row.testing}">0</td>
+            <td class="text-right" th:text="${row.rate}">0.00</td>
+            <td class="text-right" th:text="${row.grossSale}">0.00</td>
+            <td class="text-right" th:text="${row.netSale}">0.00</td>
+            <td class="text-right bold" th:text="'Rs. ' + ${row.totalSell}">Rs. 0.00</td>
+        </tr>
+        <tr class="subtotal-row">
+            <td colspan="6">Petrol Sub-Total</td>
+            <td class="text-right" th:text="${petrolSubTotalLtr}">0.00</td>
+            <td class="text-right" th:text="'Rs. ' + ${petrolSubTotalRs}">Rs. 0.00</td>
+        </tr>
+
+        <tr th:each="row : ${dieselRows}">
+            <td><span class="nozzle-diesel" th:text="${row.pump}">Diesel nozzle 1</span></td>
+            <td class="text-right" th:text="${row.closeMeter}">0</td>
+            <td class="text-right" th:text="${row.openMeter}">0</td>
+            <td class="text-right" th:text="${row.testing}">0</td>
+            <td class="text-right" th:text="${row.rate}">0.00</td>
+            <td class="text-right" th:text="${row.grossSale}">0.00</td>
+            <td class="text-right val-warning bold" th:text="${row.netSale}">0.00</td>
+            <td class="text-right bold" th:text="'Rs. ' + ${row.totalSell}">Rs. 0.00</td>
+        </tr>
+        <tr class="subtotal-row">
+            <td colspan="6">Diesel Sub-Total</td>
+            <td class="text-right" th:text="${dieselSubTotalLtr}">0.00</td>
+            <td class="text-right" th:text="'Rs. ' + ${dieselSubTotalRs}">Rs. 0.00</td>
+        </tr>
+
+        <th:block th:if="${not #lists.isEmpty(xpRows)}">
+            <tr th:each="row : ${xpRows}">
+                <td><span class="nozzle-petrol" th:text="${row.pump}">XP Petrol</span></td>
+                <td class="text-right" th:text="${row.closeMeter}">0</td>
+                <td class="text-right" th:text="${row.openMeter}">0</td>
+                <td class="text-right" th:text="${row.testing}">0</td>
+                <td class="text-right" th:text="${row.rate}">0.00</td>
+                <td class="text-right" th:text="${row.grossSale}">0.00</td>
+                <td class="text-right" th:text="${row.netSale}">0.00</td>
+                <td class="text-right bold" th:text="'Rs. ' + ${row.totalSell}">Rs. 0.00</td>
+            </tr>
+            <tr class="subtotal-row">
+                <td colspan="6">XP Petrol Sub-Total</td>
+                <td class="text-right" th:text="${xpSubTotalLtr}">0.00</td>
+                <td class="text-right" th:text="'Rs. ' + ${xpSubTotalRs}">Rs. 0.00</td>
+            </tr>
+        </th:block>
+
+        <th:block th:if="${not #lists.isEmpty(powerRows)}">
+            <tr th:each="row : ${powerRows}">
+                <td><span class="nozzle-diesel" th:text="${row.pump}">Power Diesel</span></td>
+                <td class="text-right" th:text="${row.closeMeter}">0</td>
+                <td class="text-right" th:text="${row.openMeter}">0</td>
+                <td class="text-right" th:text="${row.testing}">0</td>
+                <td class="text-right" th:text="${row.rate}">0.00</td>
+                <td class="text-right" th:text="${row.grossSale}">0.00</td>
+                <td class="text-right" th:text="${row.netSale}">0.00</td>
+                <td class="text-right bold" th:text="'Rs. ' + ${row.totalSell}">Rs. 0.00</td>
+            </tr>
+            <tr class="subtotal-row">
+                <td colspan="6">Power Diesel Sub-Total</td>
+                <td class="text-right" th:text="${powerSubTotalLtr}">0.00</td>
+                <td class="text-right" th:text="'Rs. ' + ${powerSubTotalRs}">Rs. 0.00</td>
+            </tr>
+        </th:block>
+    </tbody>
+</table>
+
+<table class="two-col-layout">
+    <tr>
+        <td class="col-half">
+            <div class="section-title" style="margin-top: 2px;">Cash Reconciliation</div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Denomination</th>
+                        <th class="text-center">Count</th>
+                        <th class="text-right">Amount (Rs.)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="d : ${denominations}">
+                        <td th:text="'Rs. ' + ${d.label}">Rs. 2000</td>
+                        <td class="text-center" th:text="${d.count}">0</td>
+                        <td class="text-right" th:text="'Rs. ' + ${d.amount}">Rs. 0.00</td>
+                    </tr>
+                    <tr class="subtotal-row">
+                        <td colspan="2">Total Cash in Hand</td>
+                        <td class="text-right" th:text="'Rs. ' + ${totalCashInHand}">Rs. 0.00</td>
+                    </tr>
+                </tbody>
+            </table>
+        </td>
+        <td class="col-gap"></td>
+        <td class="col-half">
+            <div class="section-title" style="margin-top: 2px;">Financial Overview</div>
+            <table class="fin-table">
+                <tr>
+                    <td class="fin-label">Credit Bills (Baki)</td>
+                    <td class="fin-val val-danger" th:text="'Rs. ' + ${totalBaki}">Rs. 0.00</td>
+                </tr>
+                <tr>
+                    <td class="fin-label">Lube Oil Sales</td>
+                    <td class="fin-val" th:text="'Rs. ' + ${totalOilSell}">Rs. 0.00</td>
+                </tr>
+                <tr>
+                    <td class="fin-label">Digital Payments</td>
+                    <td class="fin-val" th:text="'Rs. ' + ${totalAtm}">Rs. 0.00</td>
+                </tr>
+                <tr>
+                    <td class="fin-label">Indirect Expenses</td>
+                    <td class="fin-val val-warning" th:text="'Rs. ' + ${totalKharch}">Rs. 0.00</td>
+                </tr>
+                <tr>
+                    <td class="fin-label">Customer Deposits (Jama)</td>
+                    <td class="fin-val val-success" th:text="'Rs. ' + ${totalJama}">Rs. 0.00</td>
+                </tr>
+                <tr>
+                    <td class="fin-label">Indirect Incomes</td>
+                    <td class="fin-val val-success" th:text="'Rs. ' + ${totalIndirectIncome}">Rs. 0.00</td>
+                </tr>
+                <tr>
+                    <td class="fin-label">Fuel Purchase (Petrol/Diesel)</td>
+                    <td class="fin-val val-info" th:text="${petrolPurchaseLtr} + ' / ' + ${dieselPurchaseLtr}">0.00 / 0.00</td>
+                </tr>
+                <tr>
+                    <td class="fin-label">Lube Oil Purchase</td>
+                    <td class="fin-val val-info" th:text="${oilPurchaseLtr}">0.00</td>
+                </tr>
+                <tr class="expected-cash-row">
+                    <td>Total Expected Cash</td>
+                    <td class="text-right" th:text="'Rs. ' + ${totalExpectedCash}">Rs. 0.00</td>
+                </tr>
+            </table>
+            <div class="remarks-box">
+                <strong>Remarks:</strong> <span th:text="${remarks}">-</span>
+            </div>
+        </td>
+    </tr>
+</table>
+
+<div class="section-title">Inventory Monitoring</div>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Product</th>
+            <th class="text-right">Opening Stock</th>
+            <th class="text-right">Purchase</th>
+            <th class="text-right">Loss/Gain</th>
+            <th class="text-right">Sales</th>
+            <th class="text-right">Closing (System)</th>
+            <th class="text-right">Dip Reading</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr th:each="t : ${inventoryRows}">
+            <td class="bold" th:text="${t.product}">Petrol</td>
+            <td class="text-right val-info" th:text="${t.openingStock}">0.00</td>
+            <td class="text-right" th:text="${t.purchase}">0.00</td>
+            <td class="text-right val-info" th:text="${t.lossGain}">0.00</td>
+            <td class="text-right" th:text="${t.sales}">0.00</td>
+            <td class="text-right bold" th:text="${t.closingStock}">0.00</td>
+            <td class="text-right val-info" th:text="${t.dipReading}">-</td>
+        </tr>
+    </tbody>
+</table>
+
+<!-- ==================== PAGE 2 ==================== -->
+<div class="page-break"></div>
+
+<table class="two-col-layout">
+    <tr>
+        <td class="col-half">
+            <div class="panel-box">
+                <div class="card-header-green">+ Jama (Credit) Deposits</div>
+                <table class="data-table" style="margin-bottom: 0; border: none;">
+                    <thead>
+                        <tr>
+                            <th>Customer Name</th>
+                            <th>Remark / Note</th>
+                            <th class="text-right">Amount (Rs.)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="j : ${jamaList}">
+                            <td th:text="${j.name}">Customer</td>
+                            <td th:text="${j.note}">-</td>
+                            <td class="text-right bold" th:text="'Rs. ' + ${j.amount}">Rs. 0.00</td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(jamaList)}">
+                            <td colspan="3" class="empty-note">No Jama entries recorded.</td>
+                        </tr>
+                        <tr class="subtotal-row">
+                            <td colspan="2">Total Jama</td>
+                            <td class="text-right" th:text="'Rs. ' + ${totalJama}">Rs. 0.00</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </td>
+        <td class="col-gap"></td>
+        <td class="col-half">
+            <div class="panel-box">
+                <div class="card-header-red">- Baki (Debit) Sales</div>
+                <table class="data-table" style="margin-bottom: 0; border: none;">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Fuel / Qty</th>
+                            <th>Note</th>
+                            <th class="text-right">Amount (Rs.)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="b : ${bakiList}">
+                            <td th:text="${b.name}">Customer</td>
+                            <td th:text="${b.fuelQty}">-</td>
+                            <td th:text="${b.note}">-</td>
+                            <td class="text-right bold" th:text="'Rs. ' + ${b.amount}">Rs. 0.00</td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(bakiList)}">
+                            <td colspan="4" class="empty-note">No Baki entries recorded.</td>
+                        </tr>
+                        <tr class="subtotal-row">
+                            <td colspan="3">Total Baki</td>
+                            <td class="text-right" th:text="'Rs. ' + ${totalBaki}">Rs. 0.00</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </td>
+    </tr>
+</table>
+
+<table class="two-col-layout">
+    <tr>
+        <td class="col-half">
+            <div class="panel-box">
+                <div class="card-header-amber">Daily Expenses (Kharch)</div>
+                <table class="data-table" style="margin-bottom: 0; border: none;">
+                    <thead>
+                        <tr>
+                            <th>Expense Type</th>
+                            <th>Note</th>
+                            <th class="text-right">Paid (Rs.)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="k : ${kharchList}">
+                            <td th:text="${k.type}">Expense</td>
+                            <td th:text="${k.note}">-</td>
+                            <td class="text-right bold" th:text="'Rs. ' + ${k.amount}">Rs. 0.00</td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(kharchList)}">
+                            <td colspan="3" class="empty-note">No Expense entries recorded.</td>
+                        </tr>
+                        <tr class="subtotal-row">
+                            <td colspan="2">Total Expense</td>
+                            <td class="text-right" th:text="'Rs. ' + ${totalKharch}">Rs. 0.00</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </td>
+        <td class="col-gap"></td>
+        <td class="col-half">
+            <div class="panel-box">
+                <div class="card-header-blue">ATM &amp; Digital Payments</div>
+                <table class="data-table" style="margin-bottom: 0; border: none;">
+                    <thead>
+                        <tr>
+                            <th>Method</th>
+                            <th>Reference</th>
+                            <th class="text-right">Received (Rs.)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="a : ${atmList}">
+                            <td th:text="${a.method}">PAYTM</td>
+                            <td th:text="${a.reference}">SBI</td>
+                            <td class="text-right bold" th:text="'Rs. ' + ${a.amount}">Rs. 0.00</td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(atmList)}">
+                            <td colspan="3" class="empty-note">No Digital Payment entries recorded.</td>
+                        </tr>
+                        <tr class="subtotal-row">
+                            <td colspan="2">Total Digital</td>
+                            <td class="text-right" th:text="'Rs. ' + ${totalAtm}">Rs. 0.00</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </td>
+    </tr>
+</table>
+
+<table class="two-col-layout">
+    <tr>
+        <td class="col-half">
+            <div class="panel-box">
+                <div class="card-header-green">Indirect Incomes (IOCL Credit)</div>
+                <table class="data-table" style="margin-bottom: 0; border: none;" th:if="${not #lists.isEmpty(indirectIncomeList)}">
+                    <thead>
+                        <tr>
+                            <th>Credit</th>
+                            <th>Remark</th>
+                            <th class="text-right">Balance (Rs.)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="inc : ${indirectIncomeList}">
+                            <td th:text="${inc.credit}">0</td>
+                            <td th:text="${inc.remark}">-</td>
+                            <td class="text-right bold" th:text="'Rs. ' + ${inc.balance}">Rs. 0.00</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div class="empty-note" th:if="${#lists.isEmpty(indirectIncomeList)}">
+                    No Indirect Income records found.
+                </div>
+            </div>
+        </td>
+        <td class="col-gap"></td>
+        <td class="col-half"></td>
+    </tr>
+</table>
+
+</body>
+</html>
