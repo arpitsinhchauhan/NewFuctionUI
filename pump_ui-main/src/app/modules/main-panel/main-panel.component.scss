@@ -773,7 +773,7 @@
   &.report-card-modern .report-content {
 
     .click-cell,
-    .summary-item,
+    .summary-item.grand-total,
     .dashboard-action-card,
     input,
     textarea,
@@ -782,6 +782,7 @@
       cursor: default !important;
     }
 
+    .summary-item:not(.grand-total),
     .purchase-summary-item {
       pointer-events: auto !important;
       cursor: pointer !important;

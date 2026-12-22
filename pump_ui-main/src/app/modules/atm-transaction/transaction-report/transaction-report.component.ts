@@ -20,6 +20,7 @@ export class TransactionReportComponent implements OnInit {
   };
   userId: string;
   currentUserId = localStorage.getItem('userId');
+  dialogUserId: string;
   // row = [
   //   {
   //     id: '',
@@ -35,6 +36,8 @@ export class TransactionReportComponent implements OnInit {
 
   ngOnInit() {
     this.use.dialogZIndexAdjustment();
+    this.dialogUserId = this.transaction?.userId || localStorage.getItem('userId');
+    this.currentUserId = this.dialogUserId;
     if (this.transaction?.date) {
       this.purchaDipStockseDetails.date = this.transaction.date;
     }
@@ -105,7 +108,7 @@ export class TransactionReportComponent implements OnInit {
     // Add a new row to the table
     if (this.purchaDipStockseDetails.date) {
       this.lastRowId++;
-      this.userId = localStorage.getItem('userId');
+      this.userId = this.dialogUserId || localStorage.getItem('userId');
       // this.row.push({ id: '', date: this.purchaDipStockseDetails.date, notes: '', price: '' });
       const newRow = { id: null, date: this.purchaDipStockseDetails.date, name: '', amount: '', transaction: '', userId: this.userId };
       this.row.push(newRow);
@@ -142,7 +145,7 @@ export class TransactionReportComponent implements OnInit {
   }
 
   gettransaction() {
-    this.userId = localStorage.getItem('userId');
+    this.userId = this.dialogUserId || localStorage.getItem('userId');
     const params = { userId: this.userId };
     this.http.get(API_ATMSELL_LIST, { params }).subscribe((data: any[]) => {
       if (this.transaction?.date) {

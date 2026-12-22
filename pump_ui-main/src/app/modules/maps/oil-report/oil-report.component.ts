@@ -47,7 +47,7 @@ export class OilReportComponent implements OnInit {
 
   ngOnInit() {
     this.use.dialogZIndexAdjustment();
-    this.userId = localStorage.getItem('userId');
+    this.userId = this.oilData?.userId || localStorage.getItem('userId');
 
     if (this.oilData?.date) {
       this.purchaDipStockseDetails.date = this.oilData.date;
@@ -93,7 +93,7 @@ export class OilReportComponent implements OnInit {
   }
 
   getOilReport() {
-    this.userId = localStorage.getItem('userId');
+    this.userId = this.oilData?.userId || localStorage.getItem('userId');
     const params = { userId: this.userId };
 
     this.http.get<any[]>(API_OILSELL_LIST, { params }).subscribe((data) => {

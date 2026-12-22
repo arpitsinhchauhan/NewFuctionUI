@@ -38,7 +38,7 @@ export class AddloclDetailsComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.userId = localStorage.getItem('userId');
+    this.userId = this.data?.userId || localStorage.getItem('userId');
     if (this.data && this.data.date) {
       this.purchaDipStockseDetails.date = this.data.date;
     }

@@ -775,12 +775,19 @@ export class MainPanelComponent implements OnInit, OnDestroy {
     const formattedDate = this.use.getFormattedDate(this.reportDate);
     if (this.reportDate) {
       const dialogRef = this.dialog.open(OilReportComponent, {
-        data: { date: formattedDate },
+        data: {
+          date: formattedDate,
+          userId: this.userId || localStorage.getItem('userId')
+        },
         hasBackdrop: true,
         panelClass: ['dialog-modern-wrapper', 'dialog-xl']
       });
       dialogRef.afterClosed().subscribe(result => {
-        this.getoillist();
+        if (this.userRole !== 'EMPLOYEE' && this.userRole !== 'employee') {
+          this.onManagerViewChange();
+        } else {
+          this.getoillist();
+        }
       });
     } else {
       this.notificationService.failure("Select the Date ?");
@@ -807,13 +814,20 @@ export class MainPanelComponent implements OnInit, OnDestroy {
 
   openAtmBakComponent() {
     const dialogRef = this.dialog.open(TransactionReportComponent, {
-      data: { date: this.use.getFormattedDate(this.reportDate), },
+      data: {
+        date: this.use.getFormattedDate(this.reportDate),
+        userId: this.userId || localStorage.getItem('userId')
+      },
       hasBackdrop: true,
       panelClass: ['dialog-modern-wrapper', 'dialog-lg']
     });
     dialogRef.afterClosed().subscribe(result => {
-      this.getTransactionlist();
-      this.backPage();
+      if (this.userRole !== 'EMPLOYEE' && this.userRole !== 'employee') {
+        this.onManagerViewChange();
+      } else {
+        this.getTransactionlist();
+        this.backPage();
+      }
     });
   }
 
@@ -1224,13 +1238,20 @@ export class MainPanelComponent implements OnInit, OnDestroy {
 
   creditNoteIOCL(data?: any): void {
     const dialogRef = this.dialog.open(AddloclDetailsComponent, {
-      data: { date: this.use.getFormattedDate(this.reportDate) },
+      data: {
+        date: this.use.getFormattedDate(this.reportDate),
+        userId: this.userId || localStorage.getItem('userId')
+      },
       hasBackdrop: true,
       panelClass: 'dialog-lg'
     });
     dialogRef.afterClosed().subscribe(result => {
-      this.getcreditNOteIOCL();
-      this.backPage();
+      if (this.userRole !== 'EMPLOYEE' && this.userRole !== 'employee') {
+        this.onManagerViewChange();
+      } else {
+        this.getcreditNOteIOCL();
+        this.backPage();
+      }
     });
   }
 
